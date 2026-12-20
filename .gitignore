@@ -1,0 +1,15 @@
+# Dependencies & builds
+node_modules/
+dist/
+.svelte-kit/
+
+# Environment & secrets (never commit)
+.env
+.env.*
+.dev.vars
+
+# Tooling & temporary artifacts
+.playwright-mcp/
+*.log
+.DS_Store
+Thumbs.db

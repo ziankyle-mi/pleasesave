@@ -1,0 +1,131 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { Moon, PiggyBank, Sun, Undo2 } from 'lucide-svelte';
+  import DepositDialog from './components/DepositDialog.svelte';
+  import GoalDialog from './components/GoalDialog.svelte';
+  import HabitBuilderCard from './components/HabitBuilderCard.svelte';
+  import HabitDialog from './components/HabitDialog.svelte';
+  import VisualJarCard from './components/VisualJarCard.svelte';
+  import WishlistStrip from './components/WishlistStrip.svelte';
+  import { installLightDismissFallback } from './lib/dialog';
+  import { store } from './lib/store.svelte';
+  import { subscribeColorSchemeSync, toggleColorScheme } from './lib/theme';
+
+  let goalDialogRef: ReturnType<typeof GoalDialog> | null = $state(null);
+  let habitDialogRef: ReturnType<typeof HabitDialog> | null = $state(null);
+  let depositDialogRef: ReturnType<typeof DepositDialog> | null = $state(null);
+
+  let goalDialogEl: HTMLDialogElement | null = $state(null);
+  let habitDialogEl: HTMLDialogElement | null = $state(null);
+  let depositDialogEl: HTMLDialogElement | null = $state(null);
+
+  let editingGoalId = $state<string | null>(null);
+  let editingHabitId = $state<string | null>(null);
+
+  onMount(() => {
+    void store.init();
+    const stopLightDismiss = installLightDismissFallback([
+      goalDialogEl,
+      habitDialogEl,
+      depositDialogEl
+    ]);
+    const stopThemeSync = subscribeColorSchemeSync();
+
+    return () => {
+      stopLightDismiss();
+      stopThemeSync();
+    };
+  });
+
+  function openAddGoal(): void {
+    editingGoalId = null;
+    goalDialogRef?.openFor(null);
+  }
+
+  function openEditGoal(id: string): void {
+    editingGoalId = id;
+    goalDialogRef?.openFor(id);
+  }
+
+  function openAddHabit(): void {
+    editingHabitId = null;
+    habitDialogRef?.openFor(null);
+  }
+
+  function openEditHabit(id: string): void {
+    editingHabitId = id;
+    habitDialogRef?.openFor(id);
+  }
+</script>
+
+<div class="min-h-dvh bg-canvas text-ink flex flex-col">
+  <header class="sticky top-0 z-20 bg-sheet/95 backdrop-blur-md border-b border-line">
+    <div class="max-w-[430px] mx-auto px-5 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-7 h-7 rounded-[9px] bg-pine-deep text-white inline-flex items-center justify-center shrink-0" aria-hidden="true">
+          <PiggyBank size={16} strokeWidth={1.8} />
+        </span>
+        <span class="text-[19px] font-bold tracking-[-0.03em] text-ink">PleaseSave</span>
+      </div>
+
+      <button type="button" class="ps-icon-btn text-ink" onclick={toggleColorScheme}>
+        <span class="theme-to-dark">
+          <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
+          <span class="visually-hidden">Switch to dark theme</span>
+        </span>
+        <span class="theme-to-light">
+          <Sun size={18} strokeWidth={1.75} aria-hidden="true" />
+          <span class="visually-hidden">Switch to light theme</span>
+        </span>
+      </button>
+    </div>
+  </header>
+
+  <main class="w-full max-w-[430px] mx-auto px-5 pt-5 pb-12 flex flex-col gap-7">
+    <VisualJarCard
+      onAddGoal={openAddGoal}
+      onEditGoal={openEditGoal}
+      onAddHabit={openAddHabit}
+      onOpenDeposit={() => depositDialogRef?.open()}
+    />
+
+    <HabitBuilderCard onAddHabit={openAddHabit} onEditHabit={openEditHabit} />
+    <WishlistStrip onAddGoal={openAddGoal} onEditGoal={openEditGoal} />
+  </main>
+
+  {#if store.toast}
+    <div
+      role="status"
+      aria-live="polite"
+      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[min(390px,calc(100vw-32px))] px-4 py-3 rounded-full bg-action-bg text-action-ink text-[13px] font-medium shadow-lg flex items-center justify-between gap-3"
+    >
+      <span class="truncate">{store.toast.message}</span>
+      {#if store.toast.undoTxId}
+        <button
+          type="button"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/16 dark:bg-black/16 border-0 text-inherit text-[12px] font-semibold cursor-pointer shrink-0 hover:opacity-85"
+          onclick={() => store.toast?.undoTxId && store.undoDeposit(store.toast.undoTxId)}
+        >
+          <Undo2 size={12} strokeWidth={2} />
+          <span>Undo</span>
+        </button>
+      {/if}
+    </div>
+  {/if}
+</div>
+
+<GoalDialog
+  bind:this={goalDialogRef}
+  bind:dialogEl={goalDialogEl}
+  {editingGoalId}
+  onClose={() => (editingGoalId = null)}
+/>
+
+<HabitDialog
+  bind:this={habitDialogRef}
+  bind:dialogEl={habitDialogEl}
+  {editingHabitId}
+  onClose={() => (editingHabitId = null)}
+/>
+
+<DepositDialog bind:this={depositDialogRef} bind:dialogEl={depositDialogEl} />

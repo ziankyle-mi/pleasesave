@@ -1,0 +1,297 @@
+<script lang="ts">
+  import { Check, ChevronDown, ChevronUp, ImagePlus, Pencil, PiggyBank, Plus, Undo2 } from 'lucide-svelte';
+  import GoalIcon from './GoalIcon.svelte';
+  import { formatMoney, formatShortDate, formatTargetDate } from '../lib/format';
+  import { isGoalIconId } from '../lib/icons';
+  import { getScheduledHabitsForDate } from '../lib/projection';
+  import { store } from '../lib/store.svelte';
+
+  interface Props {
+    onAddGoal: () => void;
+    onEditGoal: (goalId: string) => void;
+    onAddHabit: () => void;
+    onOpenDeposit: () => void;
+  }
+
+  let { onAddGoal, onEditGoal, onAddHabit, onOpenDeposit }: Props = $props();
+  let activityOpen = $state(false);
+
+  const currency = $derived(store.data.currency);
+  const goal = $derived(store.primaryGoal);
+  const proj = $derived(goal ? store.projections[goal.id] : undefined);
+  const imgSrc = $derived(goal?.imageId && !isGoalIconId(goal.imageId) ? store.imageUrls[goal.imageId] : null);
+  const iconId = $derived(goal?.imageId && isGoalIconId(goal.imageId) ? goal.imageId : null);
+
+  const remaining = $derived(
+    goal ? Math.max(0, Math.round((goal.targetAmount - goal.savedAmount) * 100) / 100) : 0
+  );
+  const pct = $derived(
+    goal ? Math.min(100, Math.round((goal.savedAmount / goal.targetAmount) * 100)) : 0
+  );
+  const isFunded = $derived(Boolean(goal && (goal.status === 'funded' || remaining <= 0)));
+
+  // Cross-browser GPU-composited translateY on a single seamless SVG wave (zero seam on all engines)
+  const liquidOffsetPct = $derived(pct <= 0 ? 102 : pct >= 100 ? -4 : Math.round((100 - pct) * 0.92));
+
+  const orderedHabits = $derived.by(() => {
+    const active = store.data.habits.filter((h) => h.active && h.amount > 0);
+    const todayIds = new Set(getScheduledHabitsForDate(active, new Date()).map((h) => h.id));
+    return [
+      ...active.filter((h) => todayIds.has(h.id)),
+      ...active.filter((h) => !todayIds.has(h.id))
+    ];
+  });
+
+  const primaryHabit = $derived(orderedHabits[0] ?? null);
+  const secondaryHabits = $derived(orderedHabits.slice(1));
+  const nextQueued = $derived(store.queuedGoals[0] ?? null);
+  const recentLogs = $derived(store.data.logs.slice(0, 5));
+
+  const primaryShortName = $derived.by(() => {
+    if (!primaryHabit) return '';
+    const words = primaryHabit.name.trim().split(/\s+/);
+    return words.length > 1 ? words[words.length - 1] : words[0];
+  });
+</script>
+
+<section class="flex flex-col gap-5" aria-label="Active savings jar">
+  {#if !goal}
+    <div
+      class="bg-sheet rounded-[24px] border border-line p-7 flex flex-col items-center text-center gap-4"
+      style="box-shadow: var(--card-shadow);"
+    >
+      <div class="w-12 h-12 rounded-[14px] bg-pine-soft text-pine-ink flex items-center justify-center">
+        <PiggyBank size={24} strokeWidth={1.6} />
+      </div>
+      <h2 class="m-0 text-[18px] font-bold tracking-[-0.02em] text-ink">
+        What are you saving for?
+      </h2>
+      <button type="button" class="ps-pill-primary w-full max-w-[240px]" onclick={onAddGoal}>
+        <Plus size={16} strokeWidth={2} />
+        <span>Add a goal</span>
+      </button>
+    </div>
+  {:else}
+    <!-- Signature Square White-Framed Visual Jar -->
+    <div class="jar-outer-frame">
+      <div
+        class="jar-glass-well"
+        role="progressbar"
+        aria-valuenow={pct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="{goal.title} savings progress: {pct}% funded"
+      >
+        {#if imgSrc}
+          <img
+            src={imgSrc}
+            alt={goal.title}
+            class="w-full h-full object-cover block select-none"
+          />
+        {:else if iconId}
+          <div class="w-full h-full flex items-center justify-center text-ink/80">
+            <GoalIcon {iconId} size={112} strokeWidth={1.25} />
+          </div>
+        {:else}
+          <div class="w-full h-full flex flex-col items-center justify-center gap-2 text-ink-muted">
+            <ImagePlus size={28} strokeWidth={1.5} />
+            <span class="text-[12px]">Tap edit to add a photo</span>
+          </div>
+        {/if}
+
+        {#if pct > 0}
+          <svg
+            class="jar-liquid-svg"
+            style="transform: translateY({liquidOffsetPct}%);"
+            viewBox="0 0 400 440"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="jarLiquidGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--jar-top)" />
+                <stop offset="100%" stop-color="var(--jar-bottom)" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M 0 36 C 110 10, 250 62, 400 24 L 400 440 L 0 440 Z"
+              fill="url(#jarLiquidGrad)"
+            />
+            {#if pct < 100}
+              <path
+                d="M 0 36 C 110 10, 250 62, 400 24"
+                fill="none"
+                stroke="var(--jar-rim)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+              />
+            {/if}
+          </svg>
+        {/if}
+      </div>
+    </div>
+
+    <!-- Clean Uncluttered Hierarchy -->
+    <div class="flex flex-col gap-1 px-0.5">
+      <div class="flex items-center justify-between gap-2">
+        <h2 class="m-0 text-[20px] font-bold tracking-[-0.02em] text-ink truncate">
+          {goal.title}
+        </h2>
+        <button
+          type="button"
+          class="ps-icon-btn w-8 h-8 shrink-0"
+          aria-label="Edit {goal.title}"
+          title="Edit goal"
+          onclick={() => onEditGoal(goal.id)}
+        >
+          <Pencil size={15} strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <div
+        class="text-[31px] leading-[1.1] font-bold tracking-[-0.03em] tabular {isFunded ? 'text-pine-ink' : proj?.status === 'no_habits' ? 'text-ink-muted text-[20px] font-semibold' : 'text-ink'}"
+      >
+        {formatTargetDate(proj)}
+      </div>
+
+      <div class="text-[14px] text-ink-secondary tabular mt-1">
+        {formatMoney(goal.savedAmount, currency)} of {formatMoney(goal.targetAmount, currency)}{#if !isFunded && proj?.status === 'projected'}
+          <span> · {proj.savingDaysLeft} saving {proj.savingDaysLeft === 1 ? 'day' : 'days'} left</span>
+        {:else if !isFunded && proj?.status === 'no_habits'}
+          <span> · add a habit below to see your date</span>
+        {:else if isFunded}
+          <span> · ready to buy</span>
+        {/if}
+      </div>
+    </div>
+
+    <!-- Action Pills or Funded Confirmation -->
+    {#if isFunded}
+      <div class="rounded-[18px] p-4 bg-pine-soft border border-pine/20 flex flex-col gap-3">
+        <div class="space-y-0.5">
+          <div class="text-[14px] font-semibold text-pine-ink">
+            You saved {formatMoney(goal.targetAmount, currency)}
+          </div>
+          <div class="text-[12px] text-ink-secondary">
+            {#if nextQueued}
+              Next up: {nextQueued.title} ({formatMoney(nextQueued.savedAmount, currency)} of {formatMoney(nextQueued.targetAmount, currency)})
+            {:else}
+              Add your next goal below whenever you're ready
+            {/if}
+          </div>
+        </div>
+        <button
+          type="button"
+          class="ps-pill-pine w-full"
+          onclick={() => store.buyFundedGoal(goal.id)}
+        >
+          <Check size={16} strokeWidth={2} />
+          <span>{nextQueued ? 'Bought it, start next' : 'Bought it'}</span>
+        </button>
+      </div>
+    {:else if primaryHabit}
+      <div class="flex flex-col gap-2.5">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
+          <button
+            type="button"
+            class="ps-pill-primary min-w-0 px-4"
+            onclick={() => store.recordDeposit(primaryHabit.amount, primaryHabit.id, primaryHabit.name)}
+          >
+            <Plus size={16} strokeWidth={2} class="shrink-0" />
+            <span class="truncate tabular">
+              Save {formatMoney(primaryHabit.amount, currency)} {primaryShortName}
+            </span>
+            {#if store.loggedTodayIds.has(primaryHabit.id)}
+              <Check size={14} strokeWidth={2.5} class="text-pine shrink-0" aria-label="Logged today" />
+            {/if}
+          </button>
+
+          <button type="button" class="ps-pill-secondary px-5 shrink-0" onclick={onOpenDeposit}>
+            <Plus size={15} strokeWidth={2} />
+            <span>Extra</span>
+          </button>
+        </div>
+
+        {#if secondaryHabits.length > 0}
+          <div class="flex flex-wrap gap-1.5">
+            {#each secondaryHabits as h (h.id)}
+              <button
+                type="button"
+                class="ps-chip tabular"
+                onclick={() => store.recordDeposit(h.amount, h.id, h.name)}
+              >
+                <Plus size={12} strokeWidth={2} />
+                <span>{formatMoney(h.amount, currency)} {h.name}</span>
+                {#if store.loggedTodayIds.has(h.id)}
+                  <Check size={12} strokeWidth={2.2} class="text-pine-ink" />
+                {/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {:else}
+      <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
+        <button type="button" class="ps-pill-primary" onclick={onAddHabit}>
+          <Plus size={16} strokeWidth={2} />
+          <span>Add a saving habit</span>
+        </button>
+        <button type="button" class="ps-pill-secondary px-5" onclick={onOpenDeposit}>
+          <Plus size={15} strokeWidth={2} />
+          <span>Extra</span>
+        </button>
+      </div>
+    {/if}
+
+    <!-- Quiet Recent Deposits Drawer -->
+    {#if recentLogs.length > 0}
+      <div class="pt-1">
+        <button
+          type="button"
+          class="w-full flex items-center justify-between bg-transparent border-0 px-0.5 py-1 text-[12px] font-medium text-ink-muted hover:text-ink cursor-pointer transition-colors duration-150"
+          aria-expanded={activityOpen}
+          onclick={() => (activityOpen = !activityOpen)}
+        >
+          <span class="tabular">History ({store.data.logs.length})</span>
+          <span class="inline-flex items-center gap-1">
+            {activityOpen ? 'Hide' : 'Show'}
+            {#if activityOpen}
+              <ChevronUp size={14} strokeWidth={1.75} />
+            {:else}
+              <ChevronDown size={14} strokeWidth={1.75} />
+            {/if}
+          </span>
+        </button>
+
+        {#if activityOpen}
+          <ul class="list-none m-0 mt-2 p-0 flex flex-col gap-1.5">
+            {#each recentLogs as log (log.id)}
+              <li class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[14px] bg-sheet border border-line">
+                <div class="min-w-0">
+                  <div class="text-[13px] font-semibold text-ink truncate">{log.label}</div>
+                  <div class="text-[11px] text-ink-muted">
+                    {formatShortDate(log.timestamp)}{log.allocations.length > 1 ? ` · split between ${log.allocations.length} goals` : ''}
+                  </div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                  <span class="font-mono text-[13px] font-medium text-pine-ink tabular">
+                    +{formatMoney(log.totalAmount, currency)}
+                  </span>
+                  <button
+                    type="button"
+                    class="inline-flex items-center gap-1 bg-transparent border-0 px-1.5 py-1 rounded-[8px] text-[12px] text-ink-muted hover:(bg-danger-soft text-danger) cursor-pointer transition-colors duration-150"
+                    aria-label="Undo {log.label}"
+                    onclick={() => store.undoDeposit(log.id)}
+                  >
+                    <Undo2 size={13} strokeWidth={1.75} />
+                    <span>Undo</span>
+                  </button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+  {/if}
+</section>
