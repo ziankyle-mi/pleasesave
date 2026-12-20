@@ -50,6 +50,7 @@ export interface DepositLog {
   habitId: string | null;
   label: string;
   totalAmount: number;
+  kind?: 'deposit' | 'withdrawal';
   allocations: DepositAllocation[];
 }
 

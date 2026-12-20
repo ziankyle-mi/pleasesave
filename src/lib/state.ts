@@ -340,6 +340,48 @@ export function logDeposit(state: AppState, input: LogDepositInput): LogDepositR
   };
 }
 
+export function logWithdrawal(
+  state: AppState,
+  input: { amount: number; label: string; now?: Date }
+): { state: AppState; log: DepositLog | null; appliedAmount: number } {
+  const next = cloneState(state);
+  const requested = Math.round(input.amount * 100) / 100;
+  if (requested <= 0) {
+    return { state: next, log: null, appliedAmount: 0 };
+  }
+
+  const primary = getPrimaryGoal(next);
+  if (!primary || primary.savedAmount <= 0) {
+    return { state: next, log: null, appliedAmount: 0 };
+  }
+
+  const applied = Math.min(requested, primary.savedAmount);
+  primary.savedAmount = Math.max(0, Math.round((primary.savedAmount - applied) * 100) / 100);
+  if (primary.status === 'funded' && primary.savedAmount < primary.targetAmount) {
+    primary.status = 'active';
+    primary.fundedAt = null;
+  }
+
+  const now = input.now ?? new Date();
+  const log: DepositLog = {
+    id: createId('tx'),
+    timestamp: now.toISOString(),
+    dateKey: toDateKey(now),
+    habitId: null,
+    label: input.label.trim() || 'Taken out',
+    totalAmount: applied,
+    kind: 'withdrawal',
+    allocations: [{ goalId: primary.id, goalTitle: primary.title, amount: applied }]
+  };
+
+  next.logs.unshift(log);
+  if (next.logs.length > MAX_LOGS) {
+    next.logs.length = MAX_LOGS;
+  }
+
+  return { state: next, log, appliedAmount: applied };
+}
+
 export function undoLog(state: AppState, txId: string): { state: AppState; undone: DepositLog | null; touchedGoalIds: string[] } {
   const next = cloneState(state);
   const idx = next.logs.findIndex((l) => l.id === txId);
@@ -347,15 +389,24 @@ export function undoLog(state: AppState, txId: string): { state: AppState; undon
 
   const [log] = next.logs.splice(idx, 1);
   const touchedGoalIds: string[] = [];
+  const isWithdrawal = log.kind === 'withdrawal';
 
   for (const alloc of log.allocations) {
     const goal = next.goals.find((g) => g.id === alloc.goalId);
     if (!goal) continue;
     touchedGoalIds.push(goal.id);
-    goal.savedAmount = Math.max(0, Math.round((goal.savedAmount - alloc.amount) * 100) / 100);
-    if (goal.status === 'funded' && goal.savedAmount < goal.targetAmount) {
-      goal.status = 'active';
-      goal.fundedAt = null;
+    if (isWithdrawal) {
+      goal.savedAmount = Math.round((goal.savedAmount + alloc.amount) * 100) / 100;
+      if (goal.status === 'active' && goal.savedAmount >= goal.targetAmount) {
+        goal.status = 'funded';
+        goal.fundedAt = goal.fundedAt ?? new Date().toISOString();
+      }
+    } else {
+      goal.savedAmount = Math.max(0, Math.round((goal.savedAmount - alloc.amount) * 100) / 100);
+      if (goal.status === 'funded' && goal.savedAmount < goal.targetAmount) {
+        goal.status = 'active';
+        goal.fundedAt = null;
+      }
     }
   }
 

@@ -89,6 +89,8 @@
   function removeExpenseDirectly(habit: Habit, expIndex: number): void {
     if (!habit.budget.enabled) return;
     const removed = habit.budget.expenses[expIndex];
+    const prevExpenses = habit.budget.expenses.map((e) => ({ ...e }));
+    const prevAmount = habit.amount;
     const nextExpenses = habit.budget.expenses.filter((_, i) => i !== expIndex);
     const calc = computeBudgetNet(habit.budget.income, nextExpenses);
     if (calc.net <= 0) {
@@ -98,6 +100,25 @@
 
     flashedHabitId = habit.id;
     clearFeedbackSoon();
+
+    const restoreExpense = () => {
+      store.saveHabit(
+        {
+          id: habit.id,
+          name: habit.name,
+          amount: prevAmount,
+          scheduleType: habit.scheduleType,
+          weekdays: habit.weekdays,
+          dayOfMonth: habit.dayOfMonth,
+          budget: {
+            enabled: true,
+            income: habit.budget.income,
+            expenses: prevExpenses
+          }
+        },
+        `Restored ${removed?.label ?? 'expense'}`
+      );
+    };
 
     store.saveHabit(
       {
@@ -113,7 +134,8 @@
           expenses: nextExpenses
         }
       },
-      `Removed ${removed?.label ?? 'expense'} · ${formatMoney(calc.net, currency)} a day`
+      `Removed ${removed?.label ?? 'expense'} · ${formatMoney(calc.net, currency)} a day`,
+      restoreExpense
     );
   }
 </script>
@@ -160,29 +182,29 @@
             style="box-shadow: var(--card-shadow);"
           >
             {#if budgetCalc}
-              <div class="grid grid-cols-[1fr_auto_24px] items-center gap-x-2.5 pb-3 border-b border-line">
+              <div class="grid grid-cols-[1fr_auto_36px] items-center gap-x-2 pb-2.5 border-b border-line">
                 <span class="text-[15px] font-bold text-ink">Daily Baon</span>
                 <span class="text-[16px] font-bold text-ink tabular text-right">
                   {formatMoney(budgetCalc.income, currency)}
                 </span>
                 <button
                   type="button"
-                  class="w-6 h-6 rounded-full bg-transparent border-0 text-ink-muted hover:(bg-raised text-ink) inline-flex items-center justify-center cursor-pointer transition-colors duration-150 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)])"
+                  class="w-9 h-9 -mr-1.5 rounded-full bg-transparent border-0 text-ink-muted hover:(bg-raised text-ink) inline-flex items-center justify-center cursor-pointer transition-colors duration-150 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)])"
                   aria-label="Edit {habit.name}"
                   onclick={() => onEditHabit(habit.id)}
                 >
-                  <Pencil size={13} strokeWidth={1.75} />
+                  <Pencil size={14} strokeWidth={1.75} />
                 </button>
               </div>
 
-              <div class="flex flex-col gap-2.5">
+              <div class="flex flex-col gap-1">
                 {#each habit.budget.expenses as exp, idx (idx)}
-                  <div class="grid grid-cols-[1fr_auto_24px] items-center gap-x-2.5 text-[14px] text-ink-secondary">
+                  <div class="grid grid-cols-[1fr_auto_36px] items-center gap-x-2 text-[14px] text-ink-secondary">
                     <span class="truncate">{exp.label}</span>
                     <span class="tabular font-medium text-ink text-right">{formatMoney(exp.amount, currency)}</span>
                     <button
                       type="button"
-                      class="w-6 h-6 rounded-full bg-transparent border-0 text-ink-muted hover:(bg-raised text-ink) inline-flex items-center justify-center cursor-pointer transition-colors duration-150 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)])"
+                      class="w-9 h-9 -mr-1.5 rounded-full bg-transparent border-0 text-ink-muted hover:(bg-raised text-ink) inline-flex items-center justify-center cursor-pointer transition-colors duration-150 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)])"
                       aria-label="Remove {exp.label}"
                       title="Remove {exp.label}"
                       onclick={() => removeExpenseDirectly(habit, idx)}

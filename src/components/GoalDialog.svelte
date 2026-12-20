@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { ImagePlus, Trash2, Upload, X } from 'lucide-svelte';
   import GoalIcon from './GoalIcon.svelte';
   import { formatTargetDate } from '../lib/format';
@@ -26,7 +27,18 @@
   let errorSeq = $state(0);
   let uploading = $state(false);
   let saving = $state(false);
+  let confirmingDelete = $state(false);
+  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
   let titleInputEl: HTMLInputElement | null = $state(null);
+
+  function resetDeleteConfirm(): void {
+    confirmingDelete = false;
+    if (confirmTimer) clearTimeout(confirmTimer);
+  }
+
+  onDestroy(() => {
+    if (confirmTimer) clearTimeout(confirmTimer);
+  });
 
   const existingGoal = $derived(
     editingGoalId ? store.data.goals.find((g) => g.id === editingGoalId) ?? null : null
@@ -49,6 +61,7 @@
     newPhoto = null;
     removePhoto = false;
     formError = null;
+    resetDeleteConfirm();
     dialogEl?.showModal();
     requestAnimationFrame(() => titleInputEl?.focus({ preventScroll: true }));
   }
@@ -146,6 +159,15 @@
 
   function handleDelete(): void {
     if (!existingGoal) return;
+    if (!confirmingDelete) {
+      confirmingDelete = true;
+      if (confirmTimer) clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(() => {
+        confirmingDelete = false;
+      }, 4000);
+      return;
+    }
+    resetDeleteConfirm();
     store.removeGoal(existingGoal.id);
     dialogEl?.close();
     onClose();
@@ -159,6 +181,7 @@
   aria-labelledby="goal-dialog-heading"
   onclose={() => {
     if (dialogEl) dialogEl.returnValue = '';
+    resetDeleteConfirm();
     onClose();
   }}
 >
@@ -316,11 +339,11 @@
         {#if existingGoal}
           <button
             type="button"
-            class="ps-btn-sm bg-transparent text-danger hover:bg-danger-soft"
+            class="ps-btn-sm h-9 px-3 {confirmingDelete ? 'bg-danger-soft text-danger ps-pop' : 'bg-transparent text-danger hover:bg-danger-soft'}"
             onclick={handleDelete}
           >
             <Trash2 size={14} strokeWidth={1.6} />
-            <span>Delete</span>
+            <span>{confirmingDelete ? 'Tap to delete' : 'Delete'}</span>
           </button>
         {:else}
           <span></span>

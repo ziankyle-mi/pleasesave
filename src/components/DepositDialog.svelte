@@ -10,6 +10,7 @@
 
   let { dialogEl = $bindable(null) }: Props = $props();
 
+  let mode = $state<'add' | 'withdraw'>('add');
   let amount = $state('');
   let note = $state('');
   let formError = $state<string | null>(null);
@@ -19,11 +20,21 @@
   let amountInputEl: HTMLInputElement | null = $state(null);
 
   const quickPresets = [20, 50, 100, 500];
+  const canWithdraw = $derived(Boolean(store.primaryGoal && store.primaryGoal.savedAmount > 0));
 
   const previewText = $derived.by(() => {
     const goal = store.primaryGoal;
     const numeric = Number(amount);
     if (!goal || !Number.isFinite(numeric) || numeric <= 0) return null;
+
+    if (mode === 'withdraw') {
+      const deducted = Math.min(numeric, goal.savedAmount);
+      const nextSaved = Math.max(0, goal.savedAmount - deducted);
+      const nextPct = Math.min(100, Math.round((nextSaved / goal.targetAmount) * 100));
+      const rem = Math.max(0, goal.targetAmount - nextSaved);
+      return `Leaves ${goal.title} at ${nextPct}% · ${formatMoney(rem, store.data.currency)} left`;
+    }
+
     const nextSaved = goal.savedAmount + numeric;
     const nextPct = Math.min(100, Math.round((nextSaved / goal.targetAmount) * 100));
     const rem = Math.max(0, goal.targetAmount - nextSaved);
@@ -34,6 +45,7 @@
   });
 
   export function open(): void {
+    mode = 'add';
     amount = '';
     note = '';
     formError = null;
@@ -60,10 +72,15 @@
 
     saving = true;
     try {
-      await store.recordDeposit(numeric, null, note.trim() || 'Extra deposit');
+      if (mode === 'withdraw') {
+        store.recordWithdrawal(numeric, note.trim() || 'Taken out');
+      } else {
+        store.recordDeposit(numeric, null, note.trim() || 'Extra deposit');
+      }
       dialogEl?.close();
     } catch (err) {
-      formError = formatErrorMessage(err, 'Could not log deposit');
+      formError = formatErrorMessage(err, 'Could not update jar');
+      errorSeq += 1;
     } finally {
       saving = false;
     }
@@ -82,7 +99,7 @@
   <div class="ps-dialog-inner">
     <div class="flex items-center justify-between mb-4">
       <h1 id="deposit-dialog-heading" class="m-0 text-[16px] font-semibold tracking-[-0.01em] text-ink">
-        Add extra cash
+        {mode === 'withdraw' ? 'Take out cash' : 'Add extra cash'}
       </h1>
       <button type="button" class="ps-icon-btn w-8 h-8" aria-label="Close" onclick={() => dialogEl?.close()}>
         <X size={16} strokeWidth={1.6} />
@@ -90,6 +107,33 @@
     </div>
 
     <form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
+      {#if canWithdraw}
+        <div class="grid grid-cols-2 p-1 rounded-[12px] bg-canvas border border-line gap-1" role="group" aria-label="Transaction type">
+          <button
+            type="button"
+            class="h-8 rounded-[8px] border-0 text-[12px] font-semibold cursor-pointer transition-[background-color,color,box-shadow] duration-150 {mode === 'add' ? 'bg-sheet text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'}"
+            aria-pressed={mode === 'add'}
+            onclick={() => {
+              mode = 'add';
+              formError = null;
+            }}
+          >
+            Add cash
+          </button>
+          <button
+            type="button"
+            class="h-8 rounded-[8px] border-0 text-[12px] font-semibold cursor-pointer transition-[background-color,color,box-shadow] duration-150 {mode === 'withdraw' ? 'bg-sheet text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'}"
+            aria-pressed={mode === 'withdraw'}
+            onclick={() => {
+              mode = 'withdraw';
+              formError = null;
+            }}
+          >
+            Take out
+          </button>
+        </div>
+      {/if}
+
       <div class="flex flex-col gap-2">
         <label for="deposit-amount-field" class="text-[12px] font-medium text-ink-secondary">
           Amount
@@ -114,7 +158,7 @@
         <div class="flex flex-wrap gap-1.5">
           {#each quickPresets as preset (preset)}
             <button type="button" class="ps-chip tabular" onclick={() => addQuick(preset)}>
-              +{store.data.currency}{preset}
+              {mode === 'withdraw' ? '−' : '+'}{store.data.currency}{preset}
             </button>
           {/each}
         </div>
@@ -122,7 +166,7 @@
 
       {#if previewText}
         {#key chipTapSeq}
-          <div class="px-3.5 py-2.5 rounded-[12px] bg-pine-soft text-[13px] font-medium text-pine-ink tabular text-center {chipTapSeq > 0 ? 'ps-pop' : 'ps-fade-up'}">
+          <div class="px-3.5 py-2.5 rounded-[12px] text-[13px] font-medium tabular text-center {mode === 'withdraw' ? 'bg-danger-soft text-danger' : 'bg-pine-soft text-pine-ink'} {chipTapSeq > 0 ? 'ps-pop' : 'ps-fade-up'}">
             {previewText}
           </div>
         {/key}
@@ -136,7 +180,7 @@
           id="deposit-note-field"
           type="text"
           class="ps-input"
-          placeholder="Birthday money, side gig, or leftover baon"
+          placeholder={mode === 'withdraw' ? 'School project, load, or emergency' : 'Birthday money, side gig, or leftover baon'}
           maxlength="48"
           bind:value={note}
         />
@@ -155,7 +199,7 @@
           Cancel
         </button>
         <button type="submit" class="ps-btn-primary h-10 px-4.5 text-[13px]" disabled={saving}>
-          Add to jar
+          {mode === 'withdraw' ? 'Take out' : 'Add to jar'}
         </button>
       </div>
     </form>

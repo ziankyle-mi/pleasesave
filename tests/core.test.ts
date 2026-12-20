@@ -19,6 +19,7 @@ import {
   createInitialState,
   deleteGoal,
   logDeposit,
+  logWithdrawal,
   markGoalBought,
   undoLog,
   updateGoal
@@ -194,6 +195,23 @@ describe('State Rollover & Undo Integrity', () => {
     expect(res.state.logs).toHaveLength(MAX_LOGS);
     expect(res.state.logs[0].label).toBe('Latest');
     expect(PersistedStateSchema.safeParse(res.state).success).toBe(true);
+  });
+
+  it('records withdrawals safely and restores balance completely on Undo', () => {
+    let s = createInitialState();
+    s = addGoal(s, { id: 'g1', title: 'GPU', targetAmount: 1000, startingBalance: 1000 }).state;
+    expect(s.goals[0].status).toBe('funded');
+
+    const w = logWithdrawal(s, { amount: 250, label: 'Emergency load', now: new Date(2026, 0, 6) });
+    expect(w.appliedAmount).toBe(250);
+    expect(w.state.goals[0].savedAmount).toBe(750);
+    expect(w.state.goals[0].status).toBe('active');
+    expect(w.log?.kind).toBe('withdrawal');
+    expect(PersistedStateSchema.safeParse(w.state).success).toBe(true);
+
+    const restored = undoLog(w.state, w.log!.id);
+    expect(restored.state.goals[0].savedAmount).toBe(1000);
+    expect(restored.state.goals[0].status).toBe('funded');
   });
 });
 

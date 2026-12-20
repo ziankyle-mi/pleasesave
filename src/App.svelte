@@ -121,11 +121,11 @@
           {/if}
           <span class="truncate">{store.toast.message}</span>
         </div>
-        {#if store.toast.undoTxId}
+        {#if store.toast.onUndo}
           <button
             type="button"
             class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/16 dark:bg-black/16 border-0 text-inherit text-[12px] font-semibold cursor-pointer shrink-0 hover:opacity-85 active:scale-95 transition-[opacity,transform] duration-150"
-            onclick={() => store.toast?.undoTxId && store.undoDeposit(store.toast.undoTxId)}
+            onclick={() => store.toast?.onUndo?.()}
           >
             <Undo2 size={12} strokeWidth={2} />
             <span>Undo</span>

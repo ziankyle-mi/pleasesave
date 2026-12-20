@@ -17,6 +17,7 @@ import {
   getLoggedHabitIdsForDate,
   getPrimaryGoal,
   logDeposit as logDepositState,
+  logWithdrawal as logWithdrawalState,
   markGoalBought as markGoalBoughtState,
   setActiveGoal as setActiveGoalState,
   toggleHabitActive as toggleHabitActiveState,
@@ -37,7 +38,7 @@ import type { AppState, Habit } from './types';
 export interface ToastState {
   id: number;
   message: string;
-  undoTxId: string | null;
+  onUndo: (() => void) | null;
   tone: 'default' | 'success';
 }
 
@@ -103,15 +104,15 @@ class PleaseSaveStore {
 
   showToast(
     message: string,
-    undoTxId: string | null = null,
+    onUndo: (() => void) | null = null,
     tone: 'default' | 'success' = 'default'
   ): void {
     this.seq += 1;
-    this.toast = { id: this.seq, message, undoTxId, tone };
+    this.toast = { id: this.seq, message, onUndo, tone };
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.toast = null;
-    }, undoTxId ? 6500 : 3200);
+    }, onUndo ? 6500 : 3200);
   }
 
   dismissToast(): void {
@@ -215,7 +216,11 @@ class PleaseSaveStore {
     this.showToast('Marked as bought', null, 'success');
   }
 
-  saveHabit(input: AddHabitInput & { id?: string }, customToast?: string): void {
+  saveHabit(
+    input: AddHabitInput & { id?: string },
+    customToast?: string,
+    onUndo?: (() => void) | null
+  ): void {
     const validated = HabitInputSchema.parse({
       name: input.name,
       amount: input.amount,
@@ -234,14 +239,14 @@ class PleaseSaveStore {
       if (!habit) return;
       this.commit(next);
       this.etaPulseKey += 1;
-      this.showToast(customToast ?? `Updated ${habit.name}`, null, 'success');
+      this.showToast(customToast ?? `Updated ${habit.name}`, onUndo ?? null, 'success');
     } else {
       const { state: next, habit } = addHabitState(this.data, validated);
       this.commit(next);
       this.etaPulseKey += 1;
       this.showToast(
         customToast ?? `Added ${habit.name} (${formatMoney(habit.amount, this.data.currency)})`,
-        null,
+        onUndo ?? null,
         'success'
       );
     }
@@ -271,26 +276,53 @@ class PleaseSaveStore {
     this.commit(res.state);
     this.triggerDepositFlash(validated.amount);
     const currency = this.data.currency;
+    const undoFn = () => this.undoDeposit(res.log!.id);
     if (res.newlyFunded && res.rolledOver.length > 0) {
       const roll = res.rolledOver[0];
       this.showToast(
         `Goal reached · extra ${formatMoney(roll.amount, currency)} went to ${roll.goalTitle}`,
-        res.log.id,
+        undoFn,
         'success'
       );
     } else if (res.newlyFunded) {
-      this.showToast(`Goal reached · added ${formatMoney(validated.amount, currency)}`, res.log.id, 'success');
+      this.showToast(`Goal reached · added ${formatMoney(validated.amount, currency)}`, undoFn, 'success');
     } else {
-      this.showToast(`Saved ${formatMoney(validated.amount, currency)}`, res.log.id, 'success');
+      this.showToast(`Saved ${formatMoney(validated.amount, currency)}`, undoFn, 'success');
     }
+  }
+
+  recordWithdrawal(amount: number, label: string): void {
+    const validated = DepositInputSchema.parse({ amount, habitId: null, label });
+    const res = logWithdrawalState(this.data, {
+      amount: validated.amount,
+      label: validated.label,
+      now: new Date()
+    });
+    if (!res.log) {
+      throw new Error('Nothing saved in this jar yet');
+    }
+
+    this.commit(res.state);
+    this.triggerDepositFlash(res.appliedAmount, 'undo');
+    const currency = this.data.currency;
+    this.showToast(
+      `Took out ${formatMoney(res.appliedAmount, currency)}`,
+      () => this.undoDeposit(res.log!.id),
+      'default'
+    );
   }
 
   undoDeposit(txId: string): void {
     const res = undoLogState(this.data, txId);
     if (!res.undone) return;
     this.commit(res.state);
-    this.triggerDepositFlash(res.undone.totalAmount, 'undo');
-    this.showToast(`Undid ${formatMoney(res.undone.totalAmount, this.data.currency)}`);
+    const wasWithdrawal = res.undone.kind === 'withdrawal';
+    this.triggerDepositFlash(res.undone.totalAmount, wasWithdrawal ? 'add' : 'undo');
+    this.showToast(
+      wasWithdrawal
+        ? `Restored ${formatMoney(res.undone.totalAmount, this.data.currency)}`
+        : `Undid ${formatMoney(res.undone.totalAmount, this.data.currency)}`
+    );
   }
 }
 

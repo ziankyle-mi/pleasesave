@@ -124,6 +124,7 @@ const PersistedDepositSchema = z
     habitId: z.string().max(64).nullable(),
     label: z.string().trim().min(1).max(60),
     totalAmount: z.number().finite().min(1).max(100_000_000),
+    kind: z.enum(['deposit', 'withdrawal']).optional(),
     allocations: z
       .array(
         z

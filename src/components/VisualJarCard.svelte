@@ -16,6 +16,7 @@
 
   let { onAddGoal, onEditGoal, onAddHabit, onOpenDeposit }: Props = $props();
   let activityOpen = $state(false);
+  let showAllLogs = $state(false);
   let justSavedId = $state<string | null>(null);
   let savedPulseTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -60,14 +61,11 @@
 
   const primaryHabit = $derived(orderedHabits[0] ?? null);
   const secondaryHabits = $derived(orderedHabits.slice(1));
+  const primaryLoggedToday = $derived(
+    Boolean(primaryHabit && store.loggedTodayIds.has(primaryHabit.id))
+  );
   const nextQueued = $derived(store.queuedGoals[0] ?? null);
-  const recentLogs = $derived(store.data.logs.slice(0, 5));
-
-  const primaryShortName = $derived.by(() => {
-    if (!primaryHabit) return '';
-    const words = primaryHabit.name.trim().split(/\s+/);
-    return words.length > 1 ? words[words.length - 1] : words[0];
-  });
+  const visibleLogs = $derived(showAllLogs ? store.data.logs : store.data.logs.slice(0, 5));
 </script>
 
 <section class="flex flex-col gap-5" aria-label="Active savings jar">
@@ -112,10 +110,14 @@
               <GoalIcon {iconId} size={112} strokeWidth={1.25} />
             </div>
           {:else}
-            <div class="w-full h-full flex flex-col items-center justify-center gap-2 text-ink-muted">
+            <button
+              type="button"
+              class="w-full h-full bg-transparent border-0 flex flex-col items-center justify-center gap-2 text-ink-muted hover:text-ink cursor-pointer transition-colors duration-150 focus-visible:(outline-2 outline-offset--4 outline-[var(--pine)])"
+              onclick={() => onEditGoal(goal.id)}
+            >
               <ImagePlus size={28} strokeWidth={1.5} />
-              <span class="text-[12px]">Tap edit to add a photo</span>
-            </div>
+              <span class="text-[13px] font-medium">Tap to add a photo or icon</span>
+            </button>
           {/if}
 
           {#if pct > 0}
@@ -168,15 +170,18 @@
         <h2 class="m-0 text-[20px] font-bold tracking-[-0.02em] text-ink truncate">
           {goal.title}
         </h2>
-        <button
-          type="button"
-          class="ps-icon-btn w-8 h-8 shrink-0"
-          aria-label="Edit {goal.title}"
-          title="Edit goal"
-          onclick={() => onEditGoal(goal.id)}
-        >
-          <Pencil size={15} strokeWidth={1.75} />
-        </button>
+        <div class="flex items-center gap-1 shrink-0">
+          <span class="text-[13px] font-semibold text-ink-muted tabular">{pct}%</span>
+          <button
+            type="button"
+            class="ps-icon-btn w-9 h-9 -mr-1.5 shrink-0"
+            aria-label="Edit {goal.title}"
+            title="Edit goal"
+            onclick={() => onEditGoal(goal.id)}
+          >
+            <Pencil size={15} strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
 
       {#key store.etaPulseKey}
@@ -188,11 +193,13 @@
       {/key}
 
       <div class="text-[14px] text-ink-secondary tabular mt-1">
-        {formatMoney(goal.savedAmount, currency)} of {formatMoney(goal.targetAmount, currency)}{#if !isFunded && proj?.status === 'projected'}
-          <span> · {proj.savingDaysLeft} saving {proj.savingDaysLeft === 1 ? 'day' : 'days'} left</span>
-        {:else if !isFunded && proj?.status === 'no_habits'}
-          <span> · add a habit below to see your date</span>
-        {:else if isFunded}
+        {formatMoney(goal.savedAmount, currency)} of {formatMoney(goal.targetAmount, currency)}{#if !isFunded}
+          <span> · {formatMoney(remaining, currency)} left</span>{#if proj?.status === 'projected'}
+            <span> · {proj.savingDaysLeft} {proj.savingDaysLeft === 1 ? 'day' : 'days'}</span>
+          {:else if proj?.status === 'no_habits'}
+            <span> · add a habit below</span>
+          {/if}
+        {:else}
           <span> · ready to buy</span>
         {/if}
       </div>
@@ -227,20 +234,22 @@
         <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
           <button
             type="button"
-            class="min-w-0 px-4 {justSavedId === primaryHabit.id ? 'ps-pill-pine' : 'ps-pill-primary'}"
+            class="min-w-0 px-4 {justSavedId === primaryHabit.id ? 'ps-pill-pine' : primaryLoggedToday ? 'ps-pill bg-pine-soft text-pine-ink border-[var(--pine-border)] hover:opacity-90' : 'ps-pill-primary'}"
             onclick={() => logHabitDeposit(primaryHabit.id, primaryHabit.amount, primaryHabit.name)}
           >
             {#if justSavedId === primaryHabit.id}
               <Check size={16} strokeWidth={2.4} class="shrink-0" />
               <span class="truncate tabular">Saved {formatMoney(primaryHabit.amount, currency)}</span>
+            {:else if primaryLoggedToday}
+              <Check size={16} strokeWidth={2.4} class="shrink-0" />
+              <span class="truncate tabular">
+                Saved today · +{formatMoney(primaryHabit.amount, currency)}
+              </span>
             {:else}
               <Plus size={16} strokeWidth={2} class="shrink-0" />
               <span class="truncate tabular">
-                Save {formatMoney(primaryHabit.amount, currency)} {primaryShortName}
+                Save {formatMoney(primaryHabit.amount, currency)}{#if orderedHabits.length > 1} · {primaryHabit.name}{/if}
               </span>
-              {#if store.loggedTodayIds.has(primaryHabit.id)}
-                <Check size={14} strokeWidth={2.5} class="text-pine shrink-0" aria-label="Logged today" />
-              {/if}
             {/if}
           </button>
 
@@ -287,13 +296,16 @@
     {/if}
 
     <!-- Quiet Recent Deposits Drawer -->
-    {#if recentLogs.length > 0}
+    {#if store.data.logs.length > 0}
       <div class="pt-1">
         <button
           type="button"
-          class="w-full flex items-center justify-between bg-transparent border-0 px-0.5 py-1 text-[12px] font-medium text-ink-muted hover:text-ink cursor-pointer transition-colors duration-150"
+          class="w-full flex items-center justify-between bg-transparent border-0 px-0.5 py-1.5 text-[12px] font-medium text-ink-muted hover:text-ink cursor-pointer transition-colors duration-150"
           aria-expanded={activityOpen}
-          onclick={() => (activityOpen = !activityOpen)}
+          onclick={() => {
+            activityOpen = !activityOpen;
+            if (!activityOpen) showAllLogs = false;
+          }}
         >
           <span class="tabular">History ({store.data.logs.length})</span>
           <span class="inline-flex items-center gap-1">
@@ -308,7 +320,7 @@
 
         {#if activityOpen}
           <ul class="list-none m-0 mt-2 p-0 flex flex-col gap-1.5 ps-fade-up">
-            {#each recentLogs as log (log.id)}
+            {#each visibleLogs as log (log.id)}
               <li class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[14px] bg-sheet border border-line">
                 <div class="min-w-0">
                   <div class="text-[13px] font-semibold text-ink truncate">{log.label}</div>
@@ -316,13 +328,13 @@
                     {formatShortDate(log.timestamp)}{log.allocations.length > 1 ? ` · split between ${log.allocations.length} goals` : ''}
                   </div>
                 </div>
-                <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="text-[13px] font-semibold text-pine-ink tabular">
-                    +{formatMoney(log.totalAmount, currency)}
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[13px] font-semibold tabular {log.kind === 'withdrawal' ? 'text-danger' : 'text-pine-ink'}">
+                    {log.kind === 'withdrawal' ? '−' : '+'}{formatMoney(log.totalAmount, currency)}
                   </span>
                   <button
                     type="button"
-                    class="inline-flex items-center gap-1 bg-transparent border-0 px-1.5 py-1 rounded-[8px] text-[12px] text-ink-muted hover:(bg-danger-soft text-danger) cursor-pointer transition-colors duration-150"
+                    class="inline-flex items-center gap-1 bg-transparent border-0 px-2 h-8 rounded-[8px] text-[12px] text-ink-muted hover:(bg-danger-soft text-danger) cursor-pointer transition-colors duration-150"
                     aria-label="Undo {log.label}"
                     onclick={() => store.undoDeposit(log.id)}
                   >
@@ -333,6 +345,16 @@
               </li>
             {/each}
           </ul>
+
+          {#if store.data.logs.length > 5}
+            <button
+              type="button"
+              class="w-full mt-2 py-2 rounded-[12px] border border-line bg-sheet text-[12px] font-medium text-ink-secondary hover:(bg-raised text-ink) cursor-pointer transition-colors duration-150"
+              onclick={() => (showAllLogs = !showAllLogs)}
+            >
+              {showAllLogs ? 'Show recent 5' : `Show all (${store.data.logs.length})`}
+            </button>
+          {/if}
         {/if}
       </div>
     {/if}

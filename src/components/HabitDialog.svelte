@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { Plus, Trash2, X } from 'lucide-svelte';
   import { formatMoney } from '../lib/format';
   import { computeBudgetNet } from '../lib/projection';
@@ -28,8 +29,19 @@
   let formError = $state<string | null>(null);
   let errorSeq = $state(0);
   let saving = $state(false);
+  let confirmingDelete = $state(false);
+  let confirmTimer: ReturnType<typeof setTimeout> | null = null;
   let nameInputEl: HTMLInputElement | null = $state(null);
   let expenseListEl: HTMLDivElement | null = $state(null);
+
+  function resetDeleteConfirm(): void {
+    confirmingDelete = false;
+    if (confirmTimer) clearTimeout(confirmTimer);
+  }
+
+  onDestroy(() => {
+    if (confirmTimer) clearTimeout(confirmTimer);
+  });
 
   const existingHabit = $derived(
     editingHabitId ? store.data.habits.find((h) => h.id === editingHabitId) ?? null : null
@@ -68,6 +80,7 @@
   export function openFor(habitId: string | null): void {
     const found = habitId ? store.data.habits.find((h) => h.id === habitId) ?? null : null;
     formError = null;
+    resetDeleteConfirm();
 
     if (found) {
       name = found.name;
@@ -86,7 +99,7 @@
       scheduleType = 'weekdays';
       weekdays = [1, 2, 3, 4, 5];
       dayOfMonth = '15';
-      useBudget = false;
+      useBudget = store.data.habits.length === 0;
       budgetIncome = '200';
       budgetExpenses = [
         { label: 'Transpo', amount: 80 },
@@ -177,6 +190,15 @@
 
   async function handleDelete(): Promise<void> {
     if (!existingHabit) return;
+    if (!confirmingDelete) {
+      confirmingDelete = true;
+      if (confirmTimer) clearTimeout(confirmTimer);
+      confirmTimer = setTimeout(() => {
+        confirmingDelete = false;
+      }, 4000);
+      return;
+    }
+    resetDeleteConfirm();
     await store.removeHabit(existingHabit.id);
     dialogEl?.close();
     onClose();
@@ -190,6 +212,7 @@
   aria-labelledby="habit-dialog-heading"
   onclose={() => {
     if (dialogEl) dialogEl.returnValue = '';
+    resetDeleteConfirm();
     onClose();
   }}
 >
@@ -454,11 +477,11 @@
         {#if existingHabit}
           <button
             type="button"
-            class="ps-btn-sm bg-transparent text-danger hover:bg-danger-soft"
+            class="ps-btn-sm h-9 px-3 {confirmingDelete ? 'bg-danger-soft text-danger ps-pop' : 'bg-transparent text-danger hover:bg-danger-soft'}"
             onclick={handleDelete}
           >
             <Trash2 size={14} strokeWidth={1.6} />
-            <span>Delete</span>
+            <span>{confirmingDelete ? 'Tap to delete' : 'Delete'}</span>
           </button>
         {:else}
           <span></span>
