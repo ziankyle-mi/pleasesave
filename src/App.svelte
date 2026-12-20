@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Moon, PiggyBank, Sun, Undo2 } from 'lucide-svelte';
+  import { Check, Moon, PiggyBank, Sun, Undo2 } from 'lucide-svelte';
   import DepositDialog from './components/DepositDialog.svelte';
   import GoalDialog from './components/GoalDialog.svelte';
   import HabitBuilderCard from './components/HabitBuilderCard.svelte';
@@ -94,23 +94,32 @@
   </main>
 
   {#if store.toast}
-    <div
-      role="status"
-      aria-live="polite"
-      class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[min(390px,calc(100vw-32px))] px-4 py-3 rounded-full bg-action-bg text-action-ink text-[13px] font-medium shadow-lg flex items-center justify-between gap-3"
-    >
-      <span class="truncate">{store.toast.message}</span>
-      {#if store.toast.undoTxId}
-        <button
-          type="button"
-          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/16 dark:bg-black/16 border-0 text-inherit text-[12px] font-semibold cursor-pointer shrink-0 hover:opacity-85"
-          onclick={() => store.toast?.undoTxId && store.undoDeposit(store.toast.undoTxId)}
-        >
-          <Undo2 size={12} strokeWidth={2} />
-          <span>Undo</span>
-        </button>
-      {/if}
-    </div>
+    {#key store.toast.id}
+      <div
+        role="status"
+        aria-live="polite"
+        class="ps-toast fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[min(390px,calc(100vw-32px))] px-4 py-3 rounded-full bg-action-bg text-action-ink text-[13px] font-medium shadow-lg flex items-center justify-between gap-3"
+      >
+        <div class="flex items-center gap-2 min-w-0">
+          {#if store.toast.tone === 'success'}
+            <span class="w-4.5 h-4.5 rounded-full bg-pine text-white inline-flex items-center justify-center shrink-0" aria-hidden="true">
+              <Check size={11} strokeWidth={2.5} />
+            </span>
+          {/if}
+          <span class="truncate">{store.toast.message}</span>
+        </div>
+        {#if store.toast.undoTxId}
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/16 dark:bg-black/16 border-0 text-inherit text-[12px] font-semibold cursor-pointer shrink-0 hover:opacity-85 active:scale-95 transition-[opacity,transform] duration-150"
+            onclick={() => store.toast?.undoTxId && store.undoDeposit(store.toast.undoTxId)}
+          >
+            <Undo2 size={12} strokeWidth={2} />
+            <span>Undo</span>
+          </button>
+        {/if}
+      </div>
+    {/key}
   {/if}
 </div>
 

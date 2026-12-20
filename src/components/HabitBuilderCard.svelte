@@ -32,44 +32,62 @@
     }))
   );
 
-  async function toggleDayDirectly(habit: Habit, day: number): Promise<void> {
+  function toggleDayDirectly(habit: Habit, day: number): void {
     if (habit.scheduleType !== 'weekdays') return;
     const exists = habit.weekdays.includes(day);
-    if (exists && habit.weekdays.length <= 1) return;
+    if (exists && habit.weekdays.length <= 1) {
+      store.showToast('Keep at least one saving day');
+      return;
+    }
     const nextDays = exists
       ? habit.weekdays.filter((d) => d !== day)
       : [...habit.weekdays, day].sort((a, b) => a - b);
 
-    await store.saveHabit({
-      id: habit.id,
-      name: habit.name,
-      amount: habit.amount,
-      scheduleType: 'weekdays',
-      weekdays: nextDays,
-      dayOfMonth: null,
-      budget: habit.budget
-    });
+    const dayCountLabel =
+      nextDays.length === 7
+        ? 'Saving every day'
+        : `Saving ${nextDays.length} ${nextDays.length === 1 ? 'day' : 'days'} a week`;
+
+    store.saveHabit(
+      {
+        id: habit.id,
+        name: habit.name,
+        amount: habit.amount,
+        scheduleType: 'weekdays',
+        weekdays: nextDays,
+        dayOfMonth: null,
+        budget: habit.budget
+      },
+      dayCountLabel
+    );
   }
 
-  async function removeExpenseDirectly(habit: Habit, expIndex: number): Promise<void> {
+  function removeExpenseDirectly(habit: Habit, expIndex: number): void {
     if (!habit.budget.enabled) return;
+    const removed = habit.budget.expenses[expIndex];
     const nextExpenses = habit.budget.expenses.filter((_, i) => i !== expIndex);
     const calc = computeBudgetNet(habit.budget.income, nextExpenses);
-    if (calc.net <= 0) return;
+    if (calc.net <= 0) {
+      store.showToast('Spending is still over your allowance');
+      return;
+    }
 
-    await store.saveHabit({
-      id: habit.id,
-      name: habit.name,
-      amount: calc.net,
-      scheduleType: habit.scheduleType,
-      weekdays: habit.weekdays,
-      dayOfMonth: habit.dayOfMonth,
-      budget: {
-        enabled: true,
-        income: habit.budget.income,
-        expenses: nextExpenses
-      }
-    });
+    store.saveHabit(
+      {
+        id: habit.id,
+        name: habit.name,
+        amount: calc.net,
+        scheduleType: habit.scheduleType,
+        weekdays: habit.weekdays,
+        dayOfMonth: habit.dayOfMonth,
+        budget: {
+          enabled: true,
+          income: habit.budget.income,
+          expenses: nextExpenses
+        }
+      },
+      `Removed ${removed?.label ?? 'expense'} · ${formatMoney(calc.net, currency)} a day`
+    );
   }
 </script>
 

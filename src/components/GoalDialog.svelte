@@ -25,6 +25,7 @@
   let formError = $state<string | null>(null);
   let uploading = $state(false);
   let saving = $state(false);
+  let titleInputEl: HTMLInputElement | null = $state(null);
 
   const existingGoal = $derived(
     editingGoalId ? store.data.goals.find((g) => g.id === editingGoalId) ?? null : null
@@ -48,6 +49,7 @@
     removePhoto = false;
     formError = null;
     dialogEl?.showModal();
+    requestAnimationFrame(() => titleInputEl?.focus({ preventScroll: true }));
   }
 
   const liveEtaText = $derived.by(() => {
@@ -61,9 +63,9 @@
     });
     if (proj.status === 'funded') return 'You already have enough saved for this';
     if (proj.status === 'projected') {
-      return `At your pace, around ${formatTargetDate(proj)} (${proj.savingDaysLeft} saving days)`;
+      return `Around ${formatTargetDate(proj)} · ${proj.savingDaysLeft} saving ${proj.savingDaysLeft === 1 ? 'day' : 'days'}`;
     }
-    if (proj.status === 'no_habits') return 'Add a habit next to see when you will reach it';
+    if (proj.status === 'no_habits') return 'Add a habit next to see your target date';
     return 'Takes over 10 years at this pace';
   });
 
@@ -109,15 +111,22 @@
   async function handleSubmit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     formError = null;
-    const form = event.currentTarget as HTMLFormElement;
-    if (!form.reportValidity()) return;
+    if (!title.trim()) {
+      formError = 'Enter what you are saving for';
+      return;
+    }
+    const numericPrice = Number(targetAmount);
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      formError = 'Enter a target price greater than 0';
+      return;
+    }
 
     saving = true;
     try {
       await store.saveGoal({
         id: existingGoal?.id,
         title,
-        targetAmount: Number(targetAmount),
+        targetAmount: numericPrice,
         startingBalance: Math.max(0, Number(startingBalance) || 0),
         newPhoto,
         selectedIconId,
@@ -152,21 +161,21 @@
 >
   <div class="ps-dialog-inner">
     <div class="flex items-center justify-between mb-4">
-      <h1 id="goal-dialog-heading" class="m-0 text-[16px] font-bold text-ink">
+      <h1 id="goal-dialog-heading" class="m-0 text-[16px] font-semibold tracking-[-0.01em] text-ink">
         {existingGoal ? 'Edit goal' : 'Add goal'}
       </h1>
-      <button type="button" class="ps-icon-btn" aria-label="Close" onclick={() => dialogEl?.close()}>
-        <X size={16} strokeWidth={1.75} />
+      <button type="button" class="ps-icon-btn w-8 h-8" aria-label="Close" onclick={() => dialogEl?.close()}>
+        <X size={16} strokeWidth={1.6} />
       </button>
     </div>
 
-    <form class="flex flex-col gap-3.5" onsubmit={handleSubmit} novalidate>
+    <form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
       <!-- Photo Upload with Magic-Byte Verification -->
-      <div class="flex flex-col gap-1.5">
+      <div class="flex flex-col gap-2">
         <label for="goal-photo-input" class="text-[12px] font-medium text-ink-secondary">
           Photo or icon
         </label>
-        <div class="relative aspect-[16/9] rounded-[12px] border border-dashed border-line-strong bg-inset overflow-hidden flex items-center justify-center hover:border-pine transition-colors duration-150">
+        <div class="relative aspect-[16/9] rounded-[16px] border border-dashed border-line-strong bg-canvas overflow-hidden flex items-center justify-center hover:border-pine transition-colors duration-150">
           {#if previewUrl}
             <img src={previewUrl} alt="Selected goal" class="w-full h-full object-cover block" />
           {:else if selectedIconId}
@@ -194,30 +203,30 @@
         </div>
 
         <!-- Open-source Lucide SVG Icon Picker -->
-        <div class="flex flex-col gap-1.5 pt-1">
+        <div class="flex flex-col gap-1.5 pt-0.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-medium text-ink-muted">Or pick an icon</span>
+            <span class="text-[12px] font-medium text-ink-muted">Or pick an icon</span>
             {#if previewUrl || selectedIconId}
               <button
                 type="button"
-                class="bg-transparent border-0 p-0 text-[11px] font-medium text-danger hover:underline cursor-pointer"
+                class="bg-transparent border-0 p-0 text-[12px] font-medium text-danger hover:underline cursor-pointer"
                 onclick={handleRemoveVisual}
               >
                 Clear
               </button>
             {/if}
           </div>
-          <div class="grid grid-cols-5 gap-1.5">
+          <div class="grid grid-cols-5 gap-2">
             {#each GOAL_ICONS as item (item.id)}
               <button
                 type="button"
                 title={item.label}
                 aria-label={item.label}
                 aria-pressed={selectedIconId === item.id}
-                class="h-10 rounded-[10px] border flex items-center justify-center cursor-pointer transition-[background-color,border-color,color] duration-150 {selectedIconId === item.id ? 'bg-pine-deep text-white border-pine-deep' : 'bg-sheet text-ink-secondary border-line hover:(bg-raised text-ink)'}"
+                class="h-10 rounded-[10px] border flex items-center justify-center cursor-pointer transition-[background-color,border-color,color,transform] duration-150 active:scale-95 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)]) {selectedIconId === item.id ? 'bg-pine-deep text-white border-pine-deep' : 'bg-sheet text-ink-secondary border-line-strong hover:(bg-raised text-ink)'}"
                 onclick={() => pickIcon(item.id)}
               >
-                <GoalIcon iconId={item.id} size={18} strokeWidth={1.65} />
+                <GoalIcon iconId={item.id} size={18} strokeWidth={1.6} />
               </button>
             {/each}
           </div>
@@ -229,6 +238,7 @@
           What do you want to buy?
         </label>
         <input
+          bind:this={titleInputEl}
           id="goal-title-field"
           type="text"
           class="ps-input"
@@ -239,51 +249,63 @@
         />
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
+      <div class="grid grid-cols-2 gap-3">
         <div class="flex flex-col gap-1.5">
           <label for="goal-price-field" class="text-[12px] font-medium text-ink-secondary">
-            Target price ({store.data.currency})
+            Target price
           </label>
-          <input
-            id="goal-price-field"
-            type="number"
-            class="ps-input font-mono tabular"
-            placeholder="7000"
-            min="1"
-            step="any"
-            required
-            bind:value={targetAmount}
-          />
+          <div class="relative">
+            <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] font-medium text-ink-muted" aria-hidden="true">
+              {store.data.currency}
+            </span>
+            <input
+              id="goal-price-field"
+              type="number"
+              inputmode="decimal"
+              class="ps-input pl-8 tabular font-medium"
+              placeholder="7000"
+              min="1"
+              step="any"
+              required
+              bind:value={targetAmount}
+            />
+          </div>
         </div>
         <div class="flex flex-col gap-1.5">
           <label for="goal-start-field" class="text-[12px] font-medium text-ink-secondary">
-            Already saved ({store.data.currency})
+            Already saved
           </label>
-          <input
-            id="goal-start-field"
-            type="number"
-            class="ps-input font-mono tabular"
-            placeholder="0"
-            min="0"
-            step="any"
-            bind:value={startingBalance}
-          />
+          <div class="relative">
+            <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] font-medium text-ink-muted" aria-hidden="true">
+              {store.data.currency}
+            </span>
+            <input
+              id="goal-start-field"
+              type="number"
+              inputmode="decimal"
+              class="ps-input pl-8 tabular font-medium"
+              placeholder="0"
+              min="0"
+              step="any"
+              bind:value={startingBalance}
+            />
+          </div>
         </div>
       </div>
 
       {#if liveEtaText}
-        <div class="px-3 py-2 rounded-[10px] bg-pine-soft border border-pine/20 font-mono text-[12px] text-pine-ink tabular text-center">
+        <div class="px-3.5 py-2.5 rounded-[12px] bg-pine-soft text-[13px] font-medium text-pine-ink tabular text-center">
           {liveEtaText}
         </div>
       {/if}
 
       {#if formError}
-        <div role="alert" class="px-3 py-2 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
+        <div role="alert" class="px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
           {formError}
         </div>
       {/if}
 
-      <div class="flex items-center justify-between gap-2 pt-2">
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-line">
         {#if existingGoal}
           <button
             type="button"
@@ -298,10 +320,10 @@
         {/if}
 
         <div class="flex items-center gap-2">
-          <button type="button" class="ps-btn-secondary h-9 px-3.5 text-[13px]" onclick={() => dialogEl?.close()}>
+          <button type="button" class="ps-btn-secondary h-10 px-4 text-[13px]" onclick={() => dialogEl?.close()}>
             Cancel
           </button>
-          <button type="submit" class="ps-btn-primary h-9 px-4 text-[13px]" disabled={saving || uploading}>
+          <button type="submit" class="ps-btn-primary h-10 px-4.5 text-[13px]" disabled={saving || uploading}>
             {existingGoal ? 'Update' : 'Save goal'}
           </button>
         </div>

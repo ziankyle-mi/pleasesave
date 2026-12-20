@@ -33,16 +33,26 @@ import {
 import type { AppState, Habit } from './types';
 
 export interface ToastState {
+  id: number;
   message: string;
   undoTxId: string | null;
+  tone: 'default' | 'success';
+}
+
+export interface DepositFlash {
+  id: number;
+  amount: number;
 }
 
 class PleaseSaveStore {
   data = $state<AppState>(loadLocalState(createInitialState));
   imageUrls = $state<Record<string, string>>({});
   toast = $state<ToastState | null>(null);
+  lastDepositFlash = $state<DepositFlash | null>(null);
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private flashTimer: ReturnType<typeof setTimeout> | null = null;
+  private seq = 0;
 
   primaryGoal = $derived(getPrimaryGoal(this.data));
   queuedGoals = $derived(this.data.goals.filter((g) => g.status === 'queued'));
@@ -84,12 +94,31 @@ class PleaseSaveStore {
     saveLocalState(next);
   }
 
-  showToast(message: string, undoTxId: string | null = null): void {
-    this.toast = { message, undoTxId };
+  showToast(
+    message: string,
+    undoTxId: string | null = null,
+    tone: 'default' | 'success' = 'default'
+  ): void {
+    this.seq += 1;
+    this.toast = { id: this.seq, message, undoTxId, tone };
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.toast = null;
-    }, undoTxId ? 6500 : 3600);
+    }, undoTxId ? 6500 : 3200);
+  }
+
+  dismissToast(): void {
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toast = null;
+  }
+
+  private triggerDepositFlash(amount: number): void {
+    this.seq += 1;
+    this.lastDepositFlash = { id: this.seq, amount };
+    if (this.flashTimer) clearTimeout(this.flashTimer);
+    this.flashTimer = setTimeout(() => {
+      this.lastDepositFlash = null;
+    }, 1050);
   }
 
   async saveGoal(params: {
@@ -131,7 +160,7 @@ class PleaseSaveStore {
         void deleteLocalImage(prev.imageId);
       }
       this.commit(next);
-      this.showToast(`Updated ${validated.title}`);
+      this.showToast(`Updated ${validated.title}`, null, 'success');
     } else {
       const { state: next } = addGoalState(this.data, {
         title: validated.title,
@@ -140,7 +169,7 @@ class PleaseSaveStore {
         imageId: imageId ?? null
       });
       this.commit(next);
-      this.showToast(`Added ${validated.title}`);
+      this.showToast(`Added ${validated.title}`, null, 'success');
     }
   }
 
@@ -155,18 +184,19 @@ class PleaseSaveStore {
   }
 
   focusGoal(goalId: string): void {
+    const target = this.data.goals.find((g) => g.id === goalId);
     const { state: next } = setActiveGoalState(this.data, goalId);
     this.commit(next);
-    this.showToast('Now saving for that goal');
+    this.showToast(target ? `Now saving for ${target.title}` : 'Now saving for that goal', null, 'success');
   }
 
   buyFundedGoal(goalId: string): void {
     const { state: next } = markGoalBoughtState(this.data, goalId);
     this.commit(next);
-    this.showToast('Marked as bought');
+    this.showToast('Marked as bought', null, 'success');
   }
 
-  saveHabit(input: AddHabitInput & { id?: string }): void {
+  saveHabit(input: AddHabitInput & { id?: string }, customToast?: string): void {
     const validated = HabitInputSchema.parse({
       name: input.name,
       amount: input.amount,
@@ -180,11 +210,15 @@ class PleaseSaveStore {
       const { state: next, habit } = updateHabitState(this.data, input.id, validated);
       if (!habit) return;
       this.commit(next);
-      this.showToast(`Updated ${habit.name}`);
+      this.showToast(customToast ?? `Updated ${habit.name}`, null, 'success');
     } else {
       const { state: next, habit } = addHabitState(this.data, validated);
       this.commit(next);
-      this.showToast(`Added ${habit.name} (${formatMoney(habit.amount, this.data.currency)})`);
+      this.showToast(
+        customToast ?? `Added ${habit.name} (${formatMoney(habit.amount, this.data.currency)})`,
+        null,
+        'success'
+      );
     }
   }
 
@@ -210,17 +244,19 @@ class PleaseSaveStore {
     if (!res.log) return;
 
     this.commit(res.state);
+    this.triggerDepositFlash(validated.amount);
     const currency = this.data.currency;
     if (res.newlyFunded && res.rolledOver.length > 0) {
       const roll = res.rolledOver[0];
       this.showToast(
-        `Goal reached. Extra ${formatMoney(roll.amount, currency)} went to ${roll.goalTitle}`,
-        res.log.id
+        `Goal reached · extra ${formatMoney(roll.amount, currency)} went to ${roll.goalTitle}`,
+        res.log.id,
+        'success'
       );
     } else if (res.newlyFunded) {
-      this.showToast(`Goal reached. Added ${formatMoney(validated.amount, currency)}`, res.log.id);
+      this.showToast(`Goal reached · added ${formatMoney(validated.amount, currency)}`, res.log.id, 'success');
     } else {
-      this.showToast(`Added ${formatMoney(validated.amount, currency)} from ${validated.label}`, res.log.id);
+      this.showToast(`Saved ${formatMoney(validated.amount, currency)}`, res.log.id, 'success');
     }
   }
 

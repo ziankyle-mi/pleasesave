@@ -27,6 +27,7 @@
   ]);
   let formError = $state<string | null>(null);
   let saving = $state(false);
+  let nameInputEl: HTMLInputElement | null = $state(null);
 
   const existingHabit = $derived(
     editingHabitId ? store.data.habits.find((h) => h.id === editingHabitId) ?? null : null
@@ -38,14 +39,28 @@
 
   const effectiveAmount = $derived(useBudget ? budgetCalc.net : Number(amount) || 0);
 
+  const weeklyPreview = $derived(
+    scheduleType === 'weekdays' && effectiveAmount > 0 && weekdays.length > 0
+      ? effectiveAmount * weekdays.length
+      : null
+  );
+
+  const isMonFri = $derived(
+    weekdays.length === 5 && [1, 2, 3, 4, 5].every((d) => weekdays.includes(d))
+  );
+  const isEveryDay = $derived(weekdays.length === 7);
+  const isWeekends = $derived(
+    weekdays.length === 2 && weekdays.includes(0) && weekdays.includes(6)
+  );
+
   const dayButtons = [
-    { day: 1, label: 'M' },
-    { day: 2, label: 'T' },
-    { day: 3, label: 'W' },
-    { day: 4, label: 'T' },
-    { day: 5, label: 'F' },
-    { day: 6, label: 'S' },
-    { day: 0, label: 'S' }
+    { day: 1, label: 'M', full: 'Monday' },
+    { day: 2, label: 'T', full: 'Tuesday' },
+    { day: 3, label: 'W', full: 'Wednesday' },
+    { day: 4, label: 'T', full: 'Thursday' },
+    { day: 5, label: 'F', full: 'Friday' },
+    { day: 6, label: 'S', full: 'Saturday' },
+    { day: 0, label: 'S', full: 'Sunday' }
   ];
 
   export function openFor(habitId: string | null): void {
@@ -78,6 +93,7 @@
     }
 
     dialogEl?.showModal();
+    requestAnimationFrame(() => nameInputEl?.focus({ preventScroll: true }));
   }
 
   function toggleWeekday(day: number): void {
@@ -101,14 +117,19 @@
     event.preventDefault();
     formError = null;
 
+    if (!name.trim()) {
+      formError = 'Give this habit a name';
+      return;
+    }
+
     if (scheduleType === 'weekdays' && weekdays.length === 0) {
-      formError = 'Select at least one day of the week';
+      formError = 'Pick at least one saving day';
       return;
     }
 
     if (effectiveAmount <= 0) {
       formError = useBudget
-        ? 'Your spending uses up the whole allowance. Lower an expense so there is something left to save'
+        ? 'Spending uses up the whole allowance. Lower an expense so something is left to save'
         : 'Saving amount must be greater than 0';
       return;
     }
@@ -161,20 +182,21 @@
 >
   <div class="ps-dialog-inner">
     <div class="flex items-center justify-between mb-4">
-      <h1 id="habit-dialog-heading" class="m-0 text-[16px] font-medium text-ink">
+      <h1 id="habit-dialog-heading" class="m-0 text-[16px] font-semibold tracking-[-0.01em] text-ink">
         {existingHabit ? 'Edit habit' : 'New saving habit'}
       </h1>
-      <button type="button" class="ps-icon-btn" aria-label="Close" onclick={() => dialogEl?.close()}>
-        <X size={16} strokeWidth={1.5} />
+      <button type="button" class="ps-icon-btn w-8 h-8" aria-label="Close" onclick={() => dialogEl?.close()}>
+        <X size={16} strokeWidth={1.6} />
       </button>
     </div>
 
-    <form class="flex flex-col gap-3.5" onsubmit={handleSubmit} novalidate>
+    <form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
       <div class="flex flex-col gap-1.5">
         <label for="habit-name-field" class="text-[12px] font-medium text-ink-secondary">
-          Where does this come from?
+          Habit name
         </label>
         <input
+          bind:this={nameInputEl}
           id="habit-name-field"
           type="text"
           class="ps-input"
@@ -185,71 +207,95 @@
         />
       </div>
 
-      <!-- Realistic Budget Helper -->
-      <div class="rounded-[10px] border border-line bg-raised p-3 flex flex-col gap-3">
-        <label class="flex items-center justify-between gap-3 cursor-pointer">
-          <div class="text-[13px] font-medium text-ink">Calculate from my baon</div>
-          <input
-            type="checkbox"
-            class="w-4 h-4 accent-[var(--pine)] cursor-pointer shrink-0"
-            bind:checked={useBudget}
-          />
-        </label>
+      <!-- Baon Budget Calculator -->
+      <div class="rounded-[16px] border border-line bg-canvas p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            class="bg-transparent border-0 p-0 text-left cursor-pointer flex-1"
+            onclick={() => (useBudget = !useBudget)}
+          >
+            <span class="block text-[13px] font-semibold text-ink">Calculate from my baon</span>
+            <span class="block text-[12px] text-ink-muted mt-0.5">Subtract daily costs first</span>
+          </button>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={useBudget}
+            aria-label="Calculate from my baon"
+            class="ps-switch"
+            onclick={() => (useBudget = !useBudget)}
+          >
+            <span class="ps-switch-thumb" aria-hidden="true"></span>
+          </button>
+        </div>
 
         {#if useBudget}
-          <div class="pt-3 border-t border-line flex flex-col gap-2.5">
-            <div class="flex flex-col gap-1">
-              <label for="budget-income-field" class="text-[12px] text-ink-secondary">
-                Allowance or baon ({store.data.currency})
+          <div class="pt-3 border-t border-line flex flex-col gap-3">
+            <div class="flex flex-col gap-1.5">
+              <label for="budget-income-field" class="text-[12px] font-medium text-ink-secondary">
+                Daily baon or allowance
               </label>
-              <input
-                id="budget-income-field"
-                type="number"
-                class="ps-input font-mono tabular bg-sheet"
-                min="0"
-                step="any"
-                bind:value={budgetIncome}
-              />
+              <div class="relative">
+                <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] font-medium text-ink-muted" aria-hidden="true">
+                  {store.data.currency}
+                </span>
+                <input
+                  id="budget-income-field"
+                  type="number"
+                  inputmode="decimal"
+                  class="ps-input pl-8 tabular font-medium"
+                  min="0"
+                  step="any"
+                  bind:value={budgetIncome}
+                />
+              </div>
             </div>
 
-            <div class="flex flex-col gap-1.5">
+            <div class="flex flex-col gap-2">
               <div class="flex items-center justify-between">
-                <span class="text-[12px] text-ink-secondary">Daily spending</span>
+                <span class="text-[12px] font-medium text-ink-secondary">Daily expenses</span>
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1 bg-transparent border-0 p-0 text-[12px] font-medium text-pine-ink hover:underline cursor-pointer"
+                  class="inline-flex items-center gap-1 bg-transparent border-0 p-0 text-[12px] font-semibold text-pine-ink hover:underline cursor-pointer"
                   onclick={addExpenseRow}
                 >
-                  <Plus size={12} strokeWidth={1.5} />
+                  <Plus size={13} strokeWidth={2} />
                   <span>Add expense</span>
                 </button>
               </div>
 
-              <div class="flex flex-col gap-1.5">
+              <div class="flex flex-col gap-2">
                 {#each budgetExpenses as exp, idx (idx)}
-                  <div class="grid grid-cols-[1fr_88px_28px] gap-1.5 items-center">
+                  <div class="grid grid-cols-[1fr_92px_32px] gap-2 items-center">
                     <input
                       type="text"
-                      class="ps-input h-8 text-[13px] bg-sheet"
+                      class="ps-input h-9 px-3 text-[13px]"
                       placeholder="Expense"
                       aria-label="Expense name"
                       bind:value={exp.label}
                     />
-                    <input
-                      type="number"
-                      class="ps-input h-8 text-[13px] font-mono tabular bg-sheet"
-                      min="0"
-                      step="any"
-                      aria-label="Expense amount"
-                      bind:value={exp.amount}
-                    />
+                    <div class="relative">
+                      <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[13px] text-ink-muted" aria-hidden="true">
+                        {store.data.currency}
+                      </span>
+                      <input
+                        type="number"
+                        inputmode="decimal"
+                        class="ps-input h-9 pl-7 pr-2.5 text-[13px] tabular font-medium"
+                        min="0"
+                        step="any"
+                        aria-label="Expense amount"
+                        bind:value={exp.amount}
+                      />
+                    </div>
                     <button
                       type="button"
-                      class="ps-icon-btn w-7 h-7"
+                      class="ps-icon-btn w-8 h-8"
                       aria-label="Remove expense"
                       onclick={() => removeExpenseRow(idx)}
                     >
-                      <X size={13} strokeWidth={1.5} />
+                      <X size={14} strokeWidth={1.6} />
                     </button>
                   </div>
                 {/each}
@@ -257,10 +303,14 @@
             </div>
 
             <div
-              class="flex items-center justify-between px-3 py-2 rounded-[8px] font-mono text-[12px] font-medium tabular {budgetCalc.isPositive ? 'bg-pine-soft text-pine-ink' : 'bg-danger-soft text-danger'}"
+              class="flex items-center justify-between px-3.5 py-2.5 rounded-[12px] text-[13px] transition-colors duration-150 {budgetCalc.isPositive ? 'bg-pine-soft text-pine-ink' : 'bg-danger-soft text-danger'}"
             >
-              <span>{budgetCalc.isPositive ? 'Left to save' : 'Spending is higher than allowance'}</span>
-              <span>{formatMoney(budgetCalc.net, store.data.currency)}</span>
+              <span class="font-medium">
+                {budgetCalc.isPositive ? 'Left to save' : 'Over allowance'}
+              </span>
+              <span class="font-semibold tabular">
+                {formatMoney(budgetCalc.net, store.data.currency)}{budgetCalc.isPositive ? ' / day' : ''}
+              </span>
             </div>
           </div>
         {/if}
@@ -269,28 +319,42 @@
       {#if !useBudget}
         <div class="flex flex-col gap-1.5">
           <label for="habit-amount-field" class="text-[12px] font-medium text-ink-secondary">
-            How much will you save each time? ({store.data.currency})
+            Save each time
           </label>
-          <input
-            id="habit-amount-field"
-            type="number"
-            class="ps-input font-mono tabular"
-            placeholder="50"
-            min="1"
-            step="any"
-            required
-            bind:value={amount}
-          />
+          <div class="relative">
+            <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[14px] font-medium text-ink-muted" aria-hidden="true">
+              {store.data.currency}
+            </span>
+            <input
+              id="habit-amount-field"
+              type="number"
+              inputmode="decimal"
+              class="ps-input pl-8 tabular font-medium"
+              placeholder="50"
+              min="1"
+              step="any"
+              required
+              bind:value={amount}
+            />
+          </div>
         </div>
       {/if}
 
       <!-- Schedule Picker -->
-      <div class="flex flex-col gap-2">
-        <span class="text-[12px] font-medium text-ink-secondary">Schedule</span>
-        <div class="grid grid-cols-2 p-1 rounded-[8px] bg-inset border border-line gap-1" role="group" aria-label="Schedule frequency">
+      <div class="flex flex-col gap-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[12px] font-medium text-ink-secondary">Schedule</span>
+          {#if weeklyPreview}
+            <span class="text-[12px] font-medium text-ink-muted tabular">
+              {formatMoney(weeklyPreview, store.data.currency)} / week
+            </span>
+          {/if}
+        </div>
+
+        <div class="grid grid-cols-2 p-1 rounded-[12px] bg-canvas border border-line gap-1" role="group" aria-label="Schedule frequency">
           <button
             type="button"
-            class="h-8 rounded-[6px] border-0 text-[12px] font-medium cursor-pointer transition-[background-color,color] duration-150 {scheduleType === 'weekdays' ? 'bg-sheet text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'}"
+            class="h-8 rounded-[8px] border-0 text-[12px] font-semibold cursor-pointer transition-[background-color,color,box-shadow] duration-150 {scheduleType === 'weekdays' ? 'bg-sheet text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'}"
             aria-pressed={scheduleType === 'weekdays'}
             onclick={() => (scheduleType = 'weekdays')}
           >
@@ -298,7 +362,7 @@
           </button>
           <button
             type="button"
-            class="h-8 rounded-[6px] border-0 text-[12px] font-medium cursor-pointer transition-[background-color,color] duration-150 {scheduleType === 'monthly' ? 'bg-sheet text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'}"
+            class="h-8 rounded-[8px] border-0 text-[12px] font-semibold cursor-pointer transition-[background-color,color,box-shadow] duration-150 {scheduleType === 'monthly' ? 'bg-sheet text-ink shadow-sm' : 'bg-transparent text-ink-muted hover:text-ink'}"
             aria-pressed={scheduleType === 'monthly'}
             onclick={() => (scheduleType = 'monthly')}
           >
@@ -308,16 +372,39 @@
 
         {#if scheduleType === 'weekdays'}
           <div class="flex flex-wrap gap-1.5">
-            <button type="button" class="ps-chip" onclick={() => (weekdays = [1, 2, 3, 4, 5])}>Mon–Fri</button>
-            <button type="button" class="ps-chip" onclick={() => (weekdays = [0, 1, 2, 3, 4, 5, 6])}>Every day</button>
-            <button type="button" class="ps-chip" onclick={() => (weekdays = [0, 6])}>Weekends</button>
+            <button
+              type="button"
+              class={isMonFri ? 'ps-chip-active' : 'ps-chip'}
+              aria-pressed={isMonFri}
+              onclick={() => (weekdays = [1, 2, 3, 4, 5])}
+            >
+              Mon–Fri
+            </button>
+            <button
+              type="button"
+              class={isEveryDay ? 'ps-chip-active' : 'ps-chip'}
+              aria-pressed={isEveryDay}
+              onclick={() => (weekdays = [0, 1, 2, 3, 4, 5, 6])}
+            >
+              Every day
+            </button>
+            <button
+              type="button"
+              class={isWeekends ? 'ps-chip-active' : 'ps-chip'}
+              aria-pressed={isWeekends}
+              onclick={() => (weekdays = [0, 6])}
+            >
+              Weekends
+            </button>
           </div>
-          <div class="grid grid-cols-7 gap-1.5" role="group" aria-label="Days of the week">
+
+          <div class="grid grid-cols-7 gap-1.5 pt-0.5" role="group" aria-label="Days of the week">
             {#each dayButtons as btn (btn.day)}
               <button
                 type="button"
-                class="h-9 rounded-[8px] border text-[12px] font-mono font-medium cursor-pointer transition-[background-color,border-color,color] duration-150 {weekdays.includes(btn.day) ? 'bg-pine text-white border-pine' : 'bg-sheet text-ink-muted border-line-strong hover:text-ink'}"
+                aria-label={btn.full}
                 aria-pressed={weekdays.includes(btn.day)}
+                class="h-10 w-10 mx-auto rounded-full border-0 flex items-center justify-center text-[13px] font-semibold cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)]) {weekdays.includes(btn.day) ? 'bg-pine-deep text-white' : 'bg-raised text-ink-muted hover:text-ink'}"
                 onclick={() => toggleWeekday(btn.day)}
               >
                 {btn.label}
@@ -325,14 +412,15 @@
             {/each}
           </div>
         {:else}
-          <div class="flex flex-col gap-1">
+          <div class="flex flex-col gap-1.5">
             <label for="habit-dom-field" class="text-[12px] text-ink-secondary">
               Day of each month (1–31)
             </label>
             <input
               id="habit-dom-field"
               type="number"
-              class="ps-input font-mono tabular"
+              inputmode="numeric"
+              class="ps-input tabular font-medium"
               min="1"
               max="31"
               bind:value={dayOfMonth}
@@ -342,19 +430,19 @@
       </div>
 
       {#if formError}
-        <div role="alert" class="px-3 py-2 rounded-[8px] bg-danger-soft text-danger text-[12px] font-medium">
+        <div role="alert" class="px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
           {formError}
         </div>
       {/if}
 
-      <div class="flex items-center justify-between gap-2 pt-2">
+      <div class="flex items-center justify-between gap-2 pt-2 border-t border-line">
         {#if existingHabit}
           <button
             type="button"
             class="ps-btn-sm bg-transparent text-danger hover:bg-danger-soft"
             onclick={handleDelete}
           >
-            <Trash2 size={14} strokeWidth={1.5} />
+            <Trash2 size={14} strokeWidth={1.6} />
             <span>Delete</span>
           </button>
         {:else}
@@ -362,10 +450,10 @@
         {/if}
 
         <div class="flex items-center gap-2">
-          <button type="button" class="ps-btn-secondary h-9 px-3.5 text-[13px]" onclick={() => dialogEl?.close()}>
+          <button type="button" class="ps-btn-secondary h-10 px-4 text-[13px]" onclick={() => dialogEl?.close()}>
             Cancel
           </button>
-          <button type="submit" class="ps-btn-primary h-9 px-4 text-[13px]" disabled={saving}>
+          <button type="submit" class="ps-btn-primary h-10 px-4.5 text-[13px]" disabled={saving}>
             {existingHabit ? 'Update' : 'Save habit'}
           </button>
         </div>

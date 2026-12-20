@@ -15,6 +15,17 @@
 
   let { onAddGoal, onEditGoal, onAddHabit, onOpenDeposit }: Props = $props();
   let activityOpen = $state(false);
+  let justSavedId = $state<string | null>(null);
+  let savedPulseTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function logHabitDeposit(habitId: string, amount: number, name: string): void {
+    store.recordDeposit(amount, habitId, name);
+    justSavedId = habitId;
+    if (savedPulseTimer) clearTimeout(savedPulseTimer);
+    savedPulseTimer = setTimeout(() => {
+      justSavedId = null;
+    }, 1100);
+  }
 
   const currency = $derived(store.data.currency);
   const goal = $derived(store.primaryGoal);
@@ -128,6 +139,17 @@
             {/if}
           </svg>
         {/if}
+
+        {#if store.lastDepositFlash}
+          {#key store.lastDepositFlash.id}
+            <div
+              class="jar-deposit-pop pointer-events-none absolute left-1/2 bottom-6 z-10 px-3.5 py-1.5 rounded-full bg-pine-deep text-white text-[13px] font-semibold tabular shadow-md"
+              aria-hidden="true"
+            >
+              +{formatMoney(store.lastDepositFlash.amount, currency)}
+            </div>
+          {/key}
+        {/if}
       </div>
     </div>
 
@@ -194,15 +216,20 @@
         <div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2.5">
           <button
             type="button"
-            class="ps-pill-primary min-w-0 px-4"
-            onclick={() => store.recordDeposit(primaryHabit.amount, primaryHabit.id, primaryHabit.name)}
+            class="min-w-0 px-4 {justSavedId === primaryHabit.id ? 'ps-pill-pine' : 'ps-pill-primary'}"
+            onclick={() => logHabitDeposit(primaryHabit.id, primaryHabit.amount, primaryHabit.name)}
           >
-            <Plus size={16} strokeWidth={2} class="shrink-0" />
-            <span class="truncate tabular">
-              Save {formatMoney(primaryHabit.amount, currency)} {primaryShortName}
-            </span>
-            {#if store.loggedTodayIds.has(primaryHabit.id)}
-              <Check size={14} strokeWidth={2.5} class="text-pine shrink-0" aria-label="Logged today" />
+            {#if justSavedId === primaryHabit.id}
+              <Check size={16} strokeWidth={2.4} class="shrink-0" />
+              <span class="truncate tabular">Saved {formatMoney(primaryHabit.amount, currency)}</span>
+            {:else}
+              <Plus size={16} strokeWidth={2} class="shrink-0" />
+              <span class="truncate tabular">
+                Save {formatMoney(primaryHabit.amount, currency)} {primaryShortName}
+              </span>
+              {#if store.loggedTodayIds.has(primaryHabit.id)}
+                <Check size={14} strokeWidth={2.5} class="text-pine shrink-0" aria-label="Logged today" />
+              {/if}
             {/if}
           </button>
 
@@ -217,13 +244,18 @@
             {#each secondaryHabits as h (h.id)}
               <button
                 type="button"
-                class="ps-chip tabular"
-                onclick={() => store.recordDeposit(h.amount, h.id, h.name)}
+                class="{justSavedId === h.id ? 'ps-chip-active' : 'ps-chip'} tabular"
+                onclick={() => logHabitDeposit(h.id, h.amount, h.name)}
               >
-                <Plus size={12} strokeWidth={2} />
-                <span>{formatMoney(h.amount, currency)} {h.name}</span>
-                {#if store.loggedTodayIds.has(h.id)}
-                  <Check size={12} strokeWidth={2.2} class="text-pine-ink" />
+                {#if justSavedId === h.id}
+                  <Check size={12} strokeWidth={2.4} />
+                  <span>Saved {formatMoney(h.amount, currency)}</span>
+                {:else}
+                  <Plus size={12} strokeWidth={2} />
+                  <span>{formatMoney(h.amount, currency)} {h.name}</span>
+                  {#if store.loggedTodayIds.has(h.id)}
+                    <Check size={12} strokeWidth={2.2} class="text-pine-ink" />
+                  {/if}
                 {/if}
               </button>
             {/each}
@@ -274,7 +306,7 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-2.5 shrink-0">
-                  <span class="font-mono text-[13px] font-medium text-pine-ink tabular">
+                  <span class="text-[13px] font-semibold text-pine-ink tabular">
                     +{formatMoney(log.totalAmount, currency)}
                   </span>
                   <button

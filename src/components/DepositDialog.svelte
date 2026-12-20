@@ -1,5 +1,6 @@
 <script lang="ts">
   import { X } from 'lucide-svelte';
+  import { formatMoney } from '../lib/format';
   import { formatErrorMessage } from '../lib/security';
   import { store } from '../lib/store.svelte';
 
@@ -13,19 +14,35 @@
   let note = $state('');
   let formError = $state<string | null>(null);
   let saving = $state(false);
+  let amountInputEl: HTMLInputElement | null = $state(null);
 
   const quickPresets = [20, 50, 100, 500];
+
+  const previewText = $derived.by(() => {
+    const goal = store.primaryGoal;
+    const numeric = Number(amount);
+    if (!goal || !Number.isFinite(numeric) || numeric <= 0) return null;
+    const nextSaved = goal.savedAmount + numeric;
+    const nextPct = Math.min(100, Math.round((nextSaved / goal.targetAmount) * 100));
+    const rem = Math.max(0, goal.targetAmount - nextSaved);
+    if (rem <= 0) {
+      return `Fills ${goal.title} to 100%`;
+    }
+    return `Brings ${goal.title} to ${nextPct}% · ${formatMoney(rem, store.data.currency)} left`;
+  });
 
   export function open(): void {
     amount = '';
     note = '';
     formError = null;
     dialogEl?.showModal();
+    requestAnimationFrame(() => amountInputEl?.focus({ preventScroll: true }));
   }
 
   function addQuick(val: number): void {
     const current = Number(amount) || 0;
     amount = String(current + val);
+    formError = null;
   }
 
   async function handleSubmit(event: SubmitEvent): Promise<void> {
@@ -60,41 +77,54 @@
 >
   <div class="ps-dialog-inner">
     <div class="flex items-center justify-between mb-4">
-      <h1 id="deposit-dialog-heading" class="m-0 text-[16px] font-medium text-ink">
+      <h1 id="deposit-dialog-heading" class="m-0 text-[16px] font-semibold tracking-[-0.01em] text-ink">
         Add extra cash
       </h1>
-      <button type="button" class="ps-icon-btn" aria-label="Close" onclick={() => dialogEl?.close()}>
-        <X size={16} strokeWidth={1.5} />
+      <button type="button" class="ps-icon-btn w-8 h-8" aria-label="Close" onclick={() => dialogEl?.close()}>
+        <X size={16} strokeWidth={1.6} />
       </button>
     </div>
 
-    <form class="flex flex-col gap-3.5" onsubmit={handleSubmit} novalidate>
-      <div class="flex flex-col gap-1.5">
+    <form class="flex flex-col gap-4" onsubmit={handleSubmit} novalidate>
+      <div class="flex flex-col gap-2">
         <label for="deposit-amount-field" class="text-[12px] font-medium text-ink-secondary">
-          Amount ({store.data.currency})
+          Amount
         </label>
-        <input
-          id="deposit-amount-field"
-          type="number"
-          class="ps-input h-12 text-[18px] font-mono font-medium tabular"
-          placeholder="100"
-          min="1"
-          step="any"
-          required
-          bind:value={amount}
-        />
-        <div class="flex flex-wrap gap-1.5 pt-1">
+        <div class="relative">
+          <span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[18px] font-semibold text-ink-muted" aria-hidden="true">
+            {store.data.currency}
+          </span>
+          <input
+            bind:this={amountInputEl}
+            id="deposit-amount-field"
+            type="number"
+            inputmode="decimal"
+            class="ps-input h-12 pl-9 text-[20px] font-semibold tabular"
+            placeholder="100"
+            min="1"
+            step="any"
+            required
+            bind:value={amount}
+          />
+        </div>
+        <div class="flex flex-wrap gap-1.5">
           {#each quickPresets as preset (preset)}
-            <button type="button" class="ps-chip font-mono tabular" onclick={() => addQuick(preset)}>
+            <button type="button" class="ps-chip tabular" onclick={() => addQuick(preset)}>
               +{store.data.currency}{preset}
             </button>
           {/each}
         </div>
       </div>
 
+      {#if previewText}
+        <div class="px-3.5 py-2.5 rounded-[12px] bg-pine-soft text-[13px] font-medium text-pine-ink tabular text-center">
+          {previewText}
+        </div>
+      {/if}
+
       <div class="flex flex-col gap-1.5">
         <label for="deposit-note-field" class="text-[12px] font-medium text-ink-secondary">
-          Where's it from? (optional)
+          Note (optional)
         </label>
         <input
           id="deposit-note-field"
@@ -107,16 +137,16 @@
       </div>
 
       {#if formError}
-        <div role="alert" class="px-3 py-2 rounded-[8px] bg-danger-soft text-danger text-[12px] font-medium">
+        <div role="alert" class="px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
           {formError}
         </div>
       {/if}
 
-      <div class="flex items-center justify-end gap-2 pt-2">
-        <button type="button" class="ps-btn-secondary h-9 px-3.5 text-[13px]" onclick={() => dialogEl?.close()}>
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-line">
+        <button type="button" class="ps-btn-secondary h-10 px-4 text-[13px]" onclick={() => dialogEl?.close()}>
           Cancel
         </button>
-        <button type="submit" class="ps-btn-primary h-9 px-4 text-[13px]" disabled={saving}>
+        <button type="submit" class="ps-btn-primary h-10 px-4.5 text-[13px]" disabled={saving}>
           Add to jar
         </button>
       </div>
