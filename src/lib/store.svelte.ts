@@ -42,6 +42,7 @@ export interface ToastState {
 export interface DepositFlash {
   id: number;
   amount: number;
+  kind: 'add' | 'undo';
 }
 
 class PleaseSaveStore {
@@ -49,6 +50,7 @@ class PleaseSaveStore {
   imageUrls = $state<Record<string, string>>({});
   toast = $state<ToastState | null>(null);
   lastDepositFlash = $state<DepositFlash | null>(null);
+  etaPulseKey = $state(0);
 
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
@@ -112,9 +114,10 @@ class PleaseSaveStore {
     this.toast = null;
   }
 
-  private triggerDepositFlash(amount: number): void {
+  private triggerDepositFlash(amount: number, kind: 'add' | 'undo' = 'add'): void {
     this.seq += 1;
-    this.lastDepositFlash = { id: this.seq, amount };
+    this.lastDepositFlash = { id: this.seq, amount, kind };
+    this.etaPulseKey += 1;
     if (this.flashTimer) clearTimeout(this.flashTimer);
     this.flashTimer = setTimeout(() => {
       this.lastDepositFlash = null;
@@ -210,10 +213,12 @@ class PleaseSaveStore {
       const { state: next, habit } = updateHabitState(this.data, input.id, validated);
       if (!habit) return;
       this.commit(next);
+      this.etaPulseKey += 1;
       this.showToast(customToast ?? `Updated ${habit.name}`, null, 'success');
     } else {
       const { state: next, habit } = addHabitState(this.data, validated);
       this.commit(next);
+      this.etaPulseKey += 1;
       this.showToast(
         customToast ?? `Added ${habit.name} (${formatMoney(habit.amount, this.data.currency)})`,
         null,
@@ -264,6 +269,7 @@ class PleaseSaveStore {
     const res = undoLogState(this.data, txId);
     if (!res.undone) return;
     this.commit(res.state);
+    this.triggerDepositFlash(res.undone.totalAmount, 'undo');
     this.showToast(`Undid ${formatMoney(res.undone.totalAmount, this.data.currency)}`);
   }
 }

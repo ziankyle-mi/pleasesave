@@ -26,8 +26,10 @@
     { label: 'Lunch', amount: 70 }
   ]);
   let formError = $state<string | null>(null);
+  let errorSeq = $state(0);
   let saving = $state(false);
   let nameInputEl: HTMLInputElement | null = $state(null);
+  let expenseListEl: HTMLDivElement | null = $state(null);
 
   const existingHabit = $derived(
     editingHabitId ? store.data.habits.find((h) => h.id === editingHabitId) ?? null : null
@@ -105,8 +107,17 @@
     formError = null;
   }
 
+  function setFormError(msg: string): void {
+    formError = msg;
+    errorSeq += 1;
+  }
+
   function addExpenseRow(): void {
     budgetExpenses = [...budgetExpenses, { label: '', amount: 0 }];
+    requestAnimationFrame(() => {
+      const inputs = expenseListEl?.querySelectorAll<HTMLInputElement>('input[aria-label="Expense name"]');
+      inputs?.[inputs.length - 1]?.focus();
+    });
   }
 
   function removeExpenseRow(index: number): void {
@@ -118,19 +129,21 @@
     formError = null;
 
     if (!name.trim()) {
-      formError = 'Give this habit a name';
+      setFormError('Give this habit a name');
       return;
     }
 
     if (scheduleType === 'weekdays' && weekdays.length === 0) {
-      formError = 'Pick at least one saving day';
+      setFormError('Pick at least one saving day');
       return;
     }
 
     if (effectiveAmount <= 0) {
-      formError = useBudget
-        ? 'Spending uses up the whole allowance. Lower an expense so something is left to save'
-        : 'Saving amount must be greater than 0';
+      setFormError(
+        useBudget
+          ? 'Spending uses up the whole allowance. Lower an expense so something is left to save'
+          : 'Saving amount must be greater than 0'
+      );
       return;
     }
 
@@ -265,7 +278,7 @@
                 </button>
               </div>
 
-              <div class="flex flex-col gap-2">
+              <div bind:this={expenseListEl} class="flex flex-col gap-2">
                 {#each budgetExpenses as exp, idx (idx)}
                   <div class="grid grid-cols-[1fr_92px_32px] gap-2 items-center">
                     <input
@@ -430,9 +443,11 @@
       </div>
 
       {#if formError}
-        <div role="alert" class="px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
-          {formError}
-        </div>
+        {#key errorSeq}
+          <div role="alert" class="ps-shake px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
+            {formError}
+          </div>
+        {/key}
       {/if}
 
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-line">

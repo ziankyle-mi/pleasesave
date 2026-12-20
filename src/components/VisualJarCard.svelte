@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, ChevronDown, ChevronUp, ImagePlus, Pencil, PiggyBank, Plus, Undo2 } from 'lucide-svelte';
+  import { Check, ChevronDown, ChevronUp, ImagePlus, Pencil, Plus, Undo2 } from 'lucide-svelte';
   import GoalIcon from './GoalIcon.svelte';
   import { formatMoney, formatShortDate, formatTargetDate } from '../lib/format';
   import { isGoalIconId } from '../lib/icons';
@@ -68,12 +68,14 @@
 <section class="flex flex-col gap-5" aria-label="Active savings jar">
   {#if !goal}
     <div
-      class="bg-sheet rounded-[24px] border border-line p-7 flex flex-col items-center text-center gap-4"
+      class="bg-sheet rounded-[24px] border border-line p-7 flex flex-col items-center text-center gap-4 ps-fade-up"
       style="box-shadow: var(--card-shadow);"
     >
-      <div class="w-12 h-12 rounded-[14px] bg-pine-soft text-pine-ink flex items-center justify-center">
-        <PiggyBank size={24} strokeWidth={1.6} />
-      </div>
+      <img
+        src="/logo.png"
+        alt="PleaseSave"
+        class="h-14 w-auto object-contain select-none"
+      />
       <h2 class="m-0 text-[18px] font-bold tracking-[-0.02em] text-ink">
         What are you saving for?
       </h2>
@@ -84,74 +86,76 @@
     </div>
   {:else}
     <!-- Signature Square White-Framed Visual Jar -->
-    <div class="jar-outer-frame">
-      <div
-        class="jar-glass-well"
-        role="progressbar"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label="{goal.title} savings progress: {pct}% funded"
-      >
-        {#if imgSrc}
-          <img
-            src={imgSrc}
-            alt={goal.title}
-            class="w-full h-full object-cover block select-none"
-          />
-        {:else if iconId}
-          <div class="w-full h-full flex items-center justify-center text-ink/80">
-            <GoalIcon {iconId} size={112} strokeWidth={1.25} />
-          </div>
-        {:else}
-          <div class="w-full h-full flex flex-col items-center justify-center gap-2 text-ink-muted">
-            <ImagePlus size={28} strokeWidth={1.5} />
-            <span class="text-[12px]">Tap edit to add a photo</span>
-          </div>
-        {/if}
-
-        {#if pct > 0}
-          <svg
-            class="jar-liquid-svg"
-            style="transform: translateY({liquidOffsetPct}%);"
-            viewBox="0 0 400 440"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id="jarLiquidGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="var(--jar-top)" />
-                <stop offset="100%" stop-color="var(--jar-bottom)" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M 0 36 C 110 10, 250 62, 400 24 L 400 440 L 0 440 Z"
-              fill="url(#jarLiquidGrad)"
+    {#key store.lastDepositFlash?.kind === 'add' ? store.lastDepositFlash.id : 0}
+      <div class="jar-outer-frame {store.lastDepositFlash?.kind === 'add' ? 'jar-frame-pulse' : ''}">
+        <div
+          class="jar-glass-well"
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="{goal.title} savings progress: {pct}% funded"
+        >
+          {#if imgSrc}
+            <img
+              src={imgSrc}
+              alt={goal.title}
+              class="w-full h-full object-cover block select-none"
             />
-            {#if pct < 100}
-              <path
-                d="M 0 36 C 110 10, 250 62, 400 24"
-                fill="none"
-                stroke="var(--jar-rim)"
-                stroke-width="2.5"
-                stroke-linecap="round"
-              />
-            {/if}
-          </svg>
-        {/if}
+          {:else if iconId}
+            <div class="w-full h-full flex items-center justify-center text-ink/80">
+              <GoalIcon {iconId} size={112} strokeWidth={1.25} />
+            </div>
+          {:else}
+            <div class="w-full h-full flex flex-col items-center justify-center gap-2 text-ink-muted">
+              <ImagePlus size={28} strokeWidth={1.5} />
+              <span class="text-[12px]">Tap edit to add a photo</span>
+            </div>
+          {/if}
 
-        {#if store.lastDepositFlash}
-          {#key store.lastDepositFlash.id}
-            <div
-              class="jar-deposit-pop pointer-events-none absolute left-1/2 bottom-6 z-10 px-3.5 py-1.5 rounded-full bg-pine-deep text-white text-[13px] font-semibold tabular shadow-md"
+          {#if pct > 0}
+            <svg
+              class="jar-liquid-svg"
+              style="transform: translateY({liquidOffsetPct}%);"
+              viewBox="0 0 400 440"
+              preserveAspectRatio="none"
               aria-hidden="true"
             >
-              +{formatMoney(store.lastDepositFlash.amount, currency)}
-            </div>
-          {/key}
-        {/if}
+              <defs>
+                <linearGradient id="jarLiquidGrad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="var(--jar-top)" />
+                  <stop offset="100%" stop-color="var(--jar-bottom)" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M 0 36 C 110 10, 250 62, 400 24 L 400 440 L 0 440 Z"
+                fill="url(#jarLiquidGrad)"
+              />
+              {#if pct < 100}
+                <path
+                  d="M 0 36 C 110 10, 250 62, 400 24"
+                  fill="none"
+                  stroke="var(--jar-rim)"
+                  stroke-width="2.5"
+                  stroke-linecap="round"
+                />
+              {/if}
+            </svg>
+          {/if}
+
+          {#if store.lastDepositFlash}
+            {#key store.lastDepositFlash.id}
+              <div
+                class="pointer-events-none absolute left-1/2 bottom-6 z-10 px-3.5 py-1.5 rounded-full text-[13px] font-semibold tabular shadow-md {store.lastDepositFlash.kind === 'add' ? 'jar-deposit-pop bg-pine-deep text-white' : 'jar-undo-pop bg-sheet/95 text-ink border border-line-strong'}"
+                aria-hidden="true"
+              >
+                {store.lastDepositFlash.kind === 'add' ? '+' : '−'}{formatMoney(store.lastDepositFlash.amount, currency)}
+              </div>
+            {/key}
+          {/if}
+        </div>
       </div>
-    </div>
+    {/key}
 
     <!-- Clean Uncluttered Hierarchy -->
     <div class="flex flex-col gap-1 px-0.5">
@@ -170,11 +174,13 @@
         </button>
       </div>
 
-      <div
-        class="text-[31px] leading-[1.1] font-bold tracking-[-0.03em] tabular {isFunded ? 'text-pine-ink' : proj?.status === 'no_habits' ? 'text-ink-muted text-[20px] font-semibold' : 'text-ink'}"
-      >
-        {formatTargetDate(proj)}
-      </div>
+      {#key store.etaPulseKey}
+        <div
+          class="text-[31px] leading-[1.1] font-bold tracking-[-0.03em] tabular {store.etaPulseKey > 0 ? 'ps-num-bump' : ''} {isFunded ? 'text-pine-ink' : proj?.status === 'no_habits' ? 'text-ink-muted text-[20px] font-semibold' : 'text-ink'}"
+        >
+          {formatTargetDate(proj)}
+        </div>
+      {/key}
 
       <div class="text-[14px] text-ink-secondary tabular mt-1">
         {formatMoney(goal.savedAmount, currency)} of {formatMoney(goal.targetAmount, currency)}{#if !isFunded && proj?.status === 'projected'}
@@ -189,7 +195,7 @@
 
     <!-- Action Pills or Funded Confirmation -->
     {#if isFunded}
-      <div class="rounded-[18px] p-4 bg-pine-soft border border-pine/20 flex flex-col gap-3">
+      <div class="rounded-[18px] p-4 bg-pine-soft border border-[var(--pine-border)] flex flex-col gap-3 ps-fade-up ps-pill-flash">
         <div class="space-y-0.5">
           <div class="text-[14px] font-semibold text-pine-ink">
             You saved {formatMoney(goal.targetAmount, currency)}
@@ -296,7 +302,7 @@
         </button>
 
         {#if activityOpen}
-          <ul class="list-none m-0 mt-2 p-0 flex flex-col gap-1.5">
+          <ul class="list-none m-0 mt-2 p-0 flex flex-col gap-1.5 ps-fade-up">
             {#each recentLogs as log (log.id)}
               <li class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-[14px] bg-sheet border border-line">
                 <div class="min-w-0">

@@ -23,6 +23,7 @@
   let selectedIconId = $state<string | null>(null);
   let removePhoto = $state(false);
   let formError = $state<string | null>(null);
+  let errorSeq = $state(0);
   let uploading = $state(false);
   let saving = $state(false);
   let titleInputEl: HTMLInputElement | null = $state(null);
@@ -113,11 +114,13 @@
     formError = null;
     if (!title.trim()) {
       formError = 'Enter what you are saving for';
+      errorSeq += 1;
       return;
     }
     const numericPrice = Number(targetAmount);
     if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
       formError = 'Enter a target price greater than 0';
+      errorSeq += 1;
       return;
     }
 
@@ -177,11 +180,13 @@
         </label>
         <div class="relative aspect-[16/9] rounded-[16px] border border-dashed border-line-strong bg-canvas overflow-hidden flex items-center justify-center hover:border-pine transition-colors duration-150">
           {#if previewUrl}
-            <img src={previewUrl} alt="Selected goal" class="w-full h-full object-cover block" />
+            <img src={previewUrl} alt="Selected goal" class="w-full h-full object-cover block ps-fade-up" />
           {:else if selectedIconId}
-            <div class="flex items-center justify-center text-ink">
-              <GoalIcon iconId={selectedIconId} size={56} strokeWidth={1.4} />
-            </div>
+            {#key selectedIconId}
+              <div class="flex items-center justify-center text-ink ps-pop">
+                <GoalIcon iconId={selectedIconId} size={56} strokeWidth={1.4} />
+              </div>
+            {/key}
           {:else}
             <div class="flex flex-col items-center gap-1.5 text-ink-muted text-center px-4">
               {#if uploading}
@@ -300,9 +305,11 @@
       {/if}
 
       {#if formError}
-        <div role="alert" class="px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
-          {formError}
-        </div>
+        {#key errorSeq}
+          <div role="alert" class="ps-shake px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
+            {formError}
+          </div>
+        {/key}
       {/if}
 
       <div class="flex items-center justify-between gap-2 pt-2 border-t border-line">

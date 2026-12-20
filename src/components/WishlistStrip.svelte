@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Check, Pencil, PiggyBank, Plus, Trash2 } from 'lucide-svelte';
+  import { Check, Pencil, Plus, Trash2 } from 'lucide-svelte';
   import GoalIcon from './GoalIcon.svelte';
   import { formatMoney, formatTargetDate } from '../lib/format';
   import { isGoalIconId } from '../lib/icons';
@@ -22,6 +22,12 @@
       iconId: goal.imageId && isGoalIconId(goal.imageId) ? goal.imageId : null
     }))
   );
+  function handleFocusGoal(goalId: string): void {
+    store.focusGoal(goalId);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
 </script>
 
 <section class="flex flex-col gap-3 pt-2 border-t border-line" aria-label="Wishlist queue">
@@ -52,7 +58,7 @@
             {:else if iconId}
               <GoalIcon {iconId} size={18} strokeWidth={1.6} />
             {:else}
-              <PiggyBank size={16} strokeWidth={1.6} class="text-ink-muted" />
+              <img src="/logo.png" alt="" class="h-5 w-auto object-contain select-none opacity-80" aria-hidden="true" />
             {/if}
           </div>
 
@@ -67,7 +73,7 @@
             <button
               type="button"
               class="ps-btn-sm h-7 px-2.5 bg-pine-soft text-pine-ink hover:opacity-85"
-              onclick={() => store.focusGoal(goal.id)}
+              onclick={() => handleFocusGoal(goal.id)}
             >
               Save next
             </button>

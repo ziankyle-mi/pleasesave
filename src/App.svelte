@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Check, Moon, PiggyBank, Sun, Undo2 } from 'lucide-svelte';
+  import { Check, Moon, Sun, Undo2 } from 'lucide-svelte';
   import DepositDialog from './components/DepositDialog.svelte';
   import GoalDialog from './components/GoalDialog.svelte';
   import HabitBuilderCard from './components/HabitBuilderCard.svelte';
@@ -21,6 +21,12 @@
 
   let editingGoalId = $state<string | null>(null);
   let editingHabitId = $state<string | null>(null);
+  let themePulseKey = $state(0);
+
+  function handleThemeToggle(): void {
+    toggleColorScheme();
+    themePulseKey += 1;
+  }
 
   onMount(() => {
     void store.init();
@@ -62,21 +68,28 @@
   <header class="sticky top-0 z-20 bg-sheet/95 backdrop-blur-md border-b border-line">
     <div class="max-w-[430px] mx-auto px-5 h-14 flex items-center justify-between">
       <div class="flex items-center gap-2">
-        <span class="w-7 h-7 rounded-[9px] bg-pine-deep text-white inline-flex items-center justify-center shrink-0" aria-hidden="true">
-          <PiggyBank size={16} strokeWidth={1.8} />
-        </span>
+        {#key store.lastDepositFlash?.kind === 'add' ? store.lastDepositFlash.id : 0}
+          <img
+            src="/logo.png"
+            alt=""
+            class="h-7 w-auto object-contain select-none shrink-0 {store.lastDepositFlash?.kind === 'add' ? 'ps-piggy-hop' : ''}"
+            aria-hidden="true"
+          />
+        {/key}
         <span class="text-[19px] font-bold tracking-[-0.03em] text-ink">PleaseSave</span>
       </div>
 
-      <button type="button" class="ps-icon-btn text-ink" onclick={toggleColorScheme}>
-        <span class="theme-to-dark">
-          <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
-          <span class="visually-hidden">Switch to dark theme</span>
-        </span>
-        <span class="theme-to-light">
-          <Sun size={18} strokeWidth={1.75} aria-hidden="true" />
-          <span class="visually-hidden">Switch to light theme</span>
-        </span>
+      <button type="button" class="ps-icon-btn text-ink" onclick={handleThemeToggle}>
+        {#key themePulseKey}
+          <span class="theme-to-dark {themePulseKey > 0 ? 'ps-pop' : ''}">
+            <Moon size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span class="visually-hidden">Switch to dark theme</span>
+          </span>
+          <span class="theme-to-light {themePulseKey > 0 ? 'ps-pop' : ''}">
+            <Sun size={18} strokeWidth={1.75} aria-hidden="true" />
+            <span class="visually-hidden">Switch to light theme</span>
+          </span>
+        {/key}
       </button>
     </div>
   </header>

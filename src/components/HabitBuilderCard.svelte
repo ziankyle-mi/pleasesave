@@ -15,6 +15,20 @@
   const primaryGoal = $derived(store.primaryGoal);
   const primaryProj = $derived(primaryGoal ? store.projections[primaryGoal.id] : undefined);
 
+  let bouncedDayKey = $state<string | null>(null);
+  let shakenDayKey = $state<string | null>(null);
+  let flashedHabitId = $state<string | null>(null);
+  let feedbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function clearFeedbackSoon(): void {
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(() => {
+      bouncedDayKey = null;
+      shakenDayKey = null;
+      flashedHabitId = null;
+    }, 520);
+  }
+
   const dayCircles = [
     { day: 1, label: 'M', full: 'Monday' },
     { day: 2, label: 'T', full: 'Tuesday' },
@@ -36,12 +50,17 @@
     if (habit.scheduleType !== 'weekdays') return;
     const exists = habit.weekdays.includes(day);
     if (exists && habit.weekdays.length <= 1) {
+      shakenDayKey = `${habit.id}-${day}-${Date.now()}`;
+      clearFeedbackSoon();
       store.showToast('Keep at least one saving day');
       return;
     }
     const nextDays = exists
       ? habit.weekdays.filter((d) => d !== day)
       : [...habit.weekdays, day].sort((a, b) => a - b);
+
+    bouncedDayKey = `${habit.id}-${day}`;
+    clearFeedbackSoon();
 
     const dayCountLabel =
       nextDays.length === 7
@@ -71,6 +90,9 @@
       store.showToast('Spending is still over your allowance');
       return;
     }
+
+    flashedHabitId = habit.id;
+    clearFeedbackSoon();
 
     store.saveHabit(
       {
@@ -166,7 +188,9 @@
                 {/each}
               </div>
 
-              <div class="mt-1 px-4 py-3 rounded-[12px] bg-pine-soft text-pine-ink text-[14px] font-bold text-center tabular">
+              <div
+                class="mt-1 px-4 py-3 rounded-[12px] bg-pine-soft text-pine-ink text-[14px] font-bold text-center tabular {flashedHabitId === habit.id ? 'ps-pill-flash' : ''}"
+              >
                 You can save {formatMoney(habit.amount, currency)} a day
               </div>
             {:else}
@@ -203,7 +227,7 @@
                     type="button"
                     aria-label={c.full}
                     aria-pressed={habit.weekdays.includes(c.day)}
-                    class="h-10 w-10 mx-auto rounded-full border-0 flex items-center justify-center text-[13px] font-semibold cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)]) {habit.weekdays.includes(c.day) ? 'bg-pine-deep text-white' : 'bg-raised text-ink-muted hover:text-ink'}"
+                    class="h-10 w-10 mx-auto rounded-full border-0 flex items-center justify-center text-[13px] font-semibold cursor-pointer transition-[background-color,color,transform] duration-150 active:scale-95 focus-visible:(outline-2 outline-offset-2 outline-[var(--pine)]) {habit.weekdays.includes(c.day) ? 'bg-pine-deep text-white' : 'bg-raised text-ink-muted hover:text-ink'} {bouncedDayKey === `${habit.id}-${c.day}` ? 'ps-pop' : ''} {shakenDayKey?.startsWith(`${habit.id}-${c.day}-`) ? 'ps-shake' : ''}"
                     onclick={() => toggleDayDirectly(habit, c.day)}
                   >
                     {c.label}
@@ -216,10 +240,12 @@
       {/each}
 
       {#if primaryGoal && primaryProj?.status === 'projected'}
-        <div class="text-[14px] text-ink-secondary tabular px-0.5 -mt-1">
-          You'll hit {primaryGoal.title} in
-          <span class="font-bold text-pine-ink">{primaryProj.savingDaysLeft} saving {primaryProj.savingDaysLeft === 1 ? 'day' : 'days'}</span>
-        </div>
+        {#key store.etaPulseKey}
+          <div class="text-[14px] text-ink-secondary tabular px-0.5 -mt-1 {store.etaPulseKey > 0 ? 'ps-num-bump' : ''}">
+            You'll hit {primaryGoal.title} in
+            <span class="font-bold text-pine-ink">{primaryProj.savingDaysLeft} saving {primaryProj.savingDaysLeft === 1 ? 'day' : 'days'}</span>
+          </div>
+        {/key}
       {/if}
     </div>
   {/if}

@@ -13,6 +13,8 @@
   let amount = $state('');
   let note = $state('');
   let formError = $state<string | null>(null);
+  let errorSeq = $state(0);
+  let chipTapSeq = $state(0);
   let saving = $state(false);
   let amountInputEl: HTMLInputElement | null = $state(null);
 
@@ -43,6 +45,7 @@
     const current = Number(amount) || 0;
     amount = String(current + val);
     formError = null;
+    chipTapSeq += 1;
   }
 
   async function handleSubmit(event: SubmitEvent): Promise<void> {
@@ -51,6 +54,7 @@
     const numeric = Number(amount);
     if (!Number.isFinite(numeric) || numeric <= 0) {
       formError = 'Enter an amount greater than 0';
+      errorSeq += 1;
       return;
     }
 
@@ -117,9 +121,11 @@
       </div>
 
       {#if previewText}
-        <div class="px-3.5 py-2.5 rounded-[12px] bg-pine-soft text-[13px] font-medium text-pine-ink tabular text-center">
-          {previewText}
-        </div>
+        {#key chipTapSeq}
+          <div class="px-3.5 py-2.5 rounded-[12px] bg-pine-soft text-[13px] font-medium text-pine-ink tabular text-center {chipTapSeq > 0 ? 'ps-pop' : 'ps-fade-up'}">
+            {previewText}
+          </div>
+        {/key}
       {/if}
 
       <div class="flex flex-col gap-1.5">
@@ -137,9 +143,11 @@
       </div>
 
       {#if formError}
-        <div role="alert" class="px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
-          {formError}
-        </div>
+        {#key errorSeq}
+          <div role="alert" class="ps-shake px-3.5 py-2.5 rounded-[10px] bg-danger-soft text-danger text-[12px] font-medium">
+            {formError}
+          </div>
+        {/key}
       {/if}
 
       <div class="flex items-center justify-end gap-2 pt-2 border-t border-line">
