@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
-    "audit:security": "node C:/Users/ziank/.gemini/config/skills/bulletproof-security/scripts/security-scan.mjs ."
+    "audit:security": "node scripts/security-check.mjs"
   },
   "dependencies": {
     "lucide-svelte": "^0.511.0",

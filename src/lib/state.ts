@@ -1,4 +1,5 @@
 import { computeBudgetNet, toDateKey } from './projection';
+import { MAX_LOGS } from './security';
 import type { AppState, DepositAllocation, DepositLog, Goal, Habit, HabitBudget, ScheduleType } from './types';
 
 function createId(prefix: string): string {
@@ -326,6 +327,9 @@ export function logDeposit(state: AppState, input: LogDepositInput): LogDepositR
   };
 
   next.logs.unshift(log);
+  if (next.logs.length > MAX_LOGS) {
+    next.logs.length = MAX_LOGS;
+  }
 
   return {
     state: next,

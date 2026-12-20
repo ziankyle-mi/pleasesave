@@ -8,15 +8,20 @@ import {
   formatErrorMessage,
   GoalInputSchema,
   HabitInputSchema,
+  isSafeImageDataUrl,
+  isSafeImageId,
+  MAX_LOGS,
   PersistedStateSchema,
   validateImageMagicBytes
 } from '../src/lib/security';
 import {
   addGoal,
   createInitialState,
+  deleteGoal,
   logDeposit,
   markGoalBought,
-  undoLog
+  undoLog,
+  updateGoal
 } from '../src/lib/state';
 import type { Habit } from '../src/lib/types';
 
@@ -151,6 +156,45 @@ describe('State Rollover & Undo Integrity', () => {
     expect(bought.goals[0].status).toBe('bought');
     expect(bought.goals[1].status).toBe('active');
   });
+
+  it('promotes goal status when target price changes and promotes next goal on delete', () => {
+    let s = createInitialState();
+    s = addGoal(s, { id: 'g1', title: 'GPU', targetAmount: 1000, startingBalance: 500 }).state;
+    s = addGoal(s, { id: 'g2', title: 'Mouse', targetAmount: 500, startingBalance: 0 }).state;
+
+    const funded = updateGoal(s, 'g1', { targetAmount: 400 }).state;
+    expect(funded.goals[0].status).toBe('funded');
+
+    const afterDelete = deleteGoal(funded, 'g1').state;
+    expect(afterDelete.goals).toHaveLength(1);
+    expect(afterDelete.goals[0].id).toBe('g2');
+    expect(afterDelete.goals[0].status).toBe('active');
+  });
+
+  it('caps deposit history at MAX_LOGS so persisted state always remains schema-valid', () => {
+    let s = createInitialState();
+    s = addGoal(s, { id: 'g1', title: 'Big Goal', targetAmount: 1_000_000 }).state;
+    s.logs = Array.from({ length: MAX_LOGS }, (_, i) => ({
+      id: `tx_${i}`,
+      timestamp: '2026-01-01T00:00:00.000Z',
+      dateKey: '2026-01-01',
+      habitId: null,
+      label: 'Seed',
+      totalAmount: 10,
+      allocations: [{ goalId: 'g1', goalTitle: 'Big Goal', amount: 10 }]
+    }));
+
+    const res = logDeposit(s, {
+      amount: 50,
+      habitId: null,
+      label: 'Latest',
+      now: new Date(2026, 0, 5)
+    });
+
+    expect(res.state.logs).toHaveLength(MAX_LOGS);
+    expect(res.state.logs[0].label).toBe('Latest');
+    expect(PersistedStateSchema.safeParse(res.state).success).toBe(true);
+  });
 });
 
 describe('Bulletproof Local Security Layer', () => {
@@ -203,5 +247,21 @@ describe('Bulletproof Local Security Layer', () => {
       expect(msg).toBe('Enter a name for your goal');
       expect(msg.startsWith('[')).toBe(false);
     }
+  });
+
+  it('blocks SVG, javascript:, path traversal, and remote URLs in image guards', () => {
+    expect(isSafeImageId('img_m9abc1_xy12')).toBe(true);
+    expect(isSafeImageId('icon:cpu')).toBe(true);
+    expect(isSafeImageId('javascript:alert(1)')).toBe(false);
+    expect(isSafeImageId('../../etc/passwd')).toBe(false);
+    expect(isSafeImageId('https://evil.example/tracker.png')).toBe(false);
+    expect(isSafeImageId('data:image/svg+xml,<svg onload=alert(1)>')).toBe(false);
+
+    expect(isSafeImageDataUrl('data:image/webp;base64,UklGRh4AAABXRUJQ')).toBe(true);
+    expect(isSafeImageDataUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
+    expect(isSafeImageDataUrl('data:image/jpeg;base64,/9j/4AAQ')).toBe(true);
+    expect(isSafeImageDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
+    expect(isSafeImageDataUrl('javascript:alert(1)')).toBe(false);
+    expect(isSafeImageDataUrl('https://evil.example/x.png')).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { Check, ChevronDown, ChevronUp, ImagePlus, Pencil, Plus, Undo2 } from 'lucide-svelte';
   import GoalIcon from './GoalIcon.svelte';
   import { formatMoney, formatShortDate, formatTargetDate } from '../lib/format';
@@ -26,6 +27,10 @@
       justSavedId = null;
     }, 1100);
   }
+
+  onDestroy(() => {
+    if (savedPulseTimer) clearTimeout(savedPulseTimer);
+  });
 
   const currency = $derived(store.data.currency);
   const goal = $derived(store.primaryGoal);

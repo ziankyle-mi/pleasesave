@@ -1,6 +1,26 @@
 import { z } from 'zod';
 
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB hard cap for image uploads
+export const MAX_DATA_URL_LENGTH = 2_000_000; // ~1.5 MB decoded cap for persisted compressed images
+export const MAX_IMAGE_PIXELS = 25_000_000; // Guard against PNG/WebP decompression bombs
+export const MAX_GOALS = 100;
+export const MAX_HABITS = 50;
+export const MAX_LOGS = 2000;
+
+const SAFE_IMAGE_ID_RE = /^(?:img_[a-z0-9_]{4,64}|icon:[a-z0-9-]{2,32})$/;
+const SAFE_DATA_URL_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+
+export function isSafeImageId(value: string | null | undefined): value is string {
+  return typeof value === 'string' && SAFE_IMAGE_ID_RE.test(value);
+}
+
+export function isSafeImageDataUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_DATA_URL_LENGTH &&
+    SAFE_DATA_URL_RE.test(value)
+  );
+}
 
 // ============================================================================
 // 1. Strict Zod Validation Schemas (.strict() blocks unknown / prototype keys)
@@ -71,7 +91,11 @@ const PersistedGoalSchema = z
     targetAmount: z.number().finite().min(1).max(100_000_000),
     savedAmount: z.number().finite().min(0).max(100_000_000),
     startingBalance: z.number().finite().min(0).max(100_000_000),
-    imageId: z.string().max(256).nullable(),
+    imageId: z
+      .string()
+      .max(80)
+      .regex(SAFE_IMAGE_ID_RE, 'Invalid image reference')
+      .nullable(),
     status: z.enum(['active', 'queued', 'funded', 'bought']),
     createdAt: z.string().max(40),
     fundedAt: z.string().max(40).nullable(),
@@ -118,9 +142,9 @@ export const PersistedStateSchema = z
   .object({
     version: z.literal(1),
     currency: z.string().min(1).max(4),
-    goals: z.array(PersistedGoalSchema).max(100),
-    habits: z.array(PersistedHabitSchema).max(50),
-    logs: z.array(PersistedDepositSchema).max(2000)
+    goals: z.array(PersistedGoalSchema).max(MAX_GOALS),
+    habits: z.array(PersistedHabitSchema).max(MAX_HABITS),
+    logs: z.array(PersistedDepositSchema).max(MAX_LOGS)
   })
   .strict();
 
@@ -222,6 +246,16 @@ export async function validateAndCompressImage(file: File, maxWidth = 900, quali
       el.onerror = () => reject(new Error('Could not decode image'));
       el.src = objectUrl;
     });
+
+    if (
+      img.naturalWidth <= 0 ||
+      img.naturalHeight <= 0 ||
+      img.naturalWidth > 10000 ||
+      img.naturalHeight > 10000 ||
+      img.naturalWidth * img.naturalHeight > MAX_IMAGE_PIXELS
+    ) {
+      throw new Error('Image dimensions are too large');
+    }
 
     const ratio = img.width > maxWidth ? maxWidth / img.width : 1;
     const width = Math.max(1, Math.round(img.width * ratio));

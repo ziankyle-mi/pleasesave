@@ -4,7 +4,9 @@ import { computeVelocitySummary, projectQueue } from './projection';
 import {
   DepositInputSchema,
   GoalInputSchema,
-  HabitInputSchema
+  HabitInputSchema,
+  MAX_GOALS,
+  MAX_HABITS
 } from './security';
 import {
   addGoal as addGoalState,
@@ -93,7 +95,10 @@ class PleaseSaveStore {
 
   private commit(next: AppState): void {
     this.data = next;
-    saveLocalState(next);
+    const saved = saveLocalState(next);
+    if (!saved) {
+      this.showToast('Browser storage is full. Free up space so changes keep saving');
+    }
   }
 
   showToast(
@@ -139,11 +144,18 @@ class PleaseSaveStore {
       startingBalance: params.startingBalance
     });
 
+    if (!params.id && this.data.goals.length >= MAX_GOALS) {
+      throw new Error(`You can keep up to ${MAX_GOALS} goals at once`);
+    }
+
     let imageId: string | null | undefined = undefined;
     if (params.newPhoto) {
-      imageId = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      imageId = `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      const saved = await saveLocalImage(imageId, params.newPhoto.dataUrl);
+      if (!saved) {
+        throw new Error('Could not save photo to browser storage');
+      }
       this.imageUrls = { ...this.imageUrls, [imageId]: params.newPhoto.dataUrl };
-      await saveLocalImage(imageId, params.newPhoto.dataUrl);
     } else if (isGoalIconId(params.selectedIconId)) {
       imageId = params.selectedIconId;
     } else if (params.removePhoto) {
@@ -160,6 +172,8 @@ class PleaseSaveStore {
       });
       if (!goal) return;
       if (prev?.imageId && !isGoalIconId(prev.imageId) && imageId !== undefined && prev.imageId !== imageId) {
+        const { [prev.imageId]: _drop, ...rest } = this.imageUrls;
+        this.imageUrls = rest;
         void deleteLocalImage(prev.imageId);
       }
       this.commit(next);
@@ -180,6 +194,8 @@ class PleaseSaveStore {
     const { state: next, removed } = deleteGoalState(this.data, goalId);
     if (!removed) return;
     if (removed.imageId && !isGoalIconId(removed.imageId)) {
+      const { [removed.imageId]: _drop, ...rest } = this.imageUrls;
+      this.imageUrls = rest;
       void deleteLocalImage(removed.imageId);
     }
     this.commit(next);
@@ -208,6 +224,10 @@ class PleaseSaveStore {
       dayOfMonth: input.dayOfMonth ?? null,
       budget: input.budget ?? { enabled: false, income: 0, expenses: [] }
     });
+
+    if (!input.id && this.data.habits.length >= MAX_HABITS) {
+      throw new Error(`You can keep up to ${MAX_HABITS} habits at once`);
+    }
 
     if (input.id) {
       const { state: next, habit } = updateHabitState(this.data, input.id, validated);

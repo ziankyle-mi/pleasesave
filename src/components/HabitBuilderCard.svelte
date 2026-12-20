@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { Pencil, Plus, Wallet, X } from 'lucide-svelte';
   import { formatMoney, formatScheduleLabel } from '../lib/format';
   import { computeBudgetNet } from '../lib/projection';
@@ -28,6 +29,10 @@
       flashedHabitId = null;
     }, 520);
   }
+
+  onDestroy(() => {
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+  });
 
   const dayCircles = [
     { day: 1, label: 'M', full: 'Monday' },

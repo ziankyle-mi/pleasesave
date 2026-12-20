@@ -1,4 +1,4 @@
-import { PersistedStateSchema } from './security';
+import { isSafeImageDataUrl, isSafeImageId, PersistedStateSchema } from './security';
 import type { AppState } from './types';
 
 const STATE_KEY = 'pleasesave_local_v1';
@@ -47,15 +47,19 @@ export function loadLocalState(initialFactory: () => AppState): AppState {
   }
 }
 
-export function saveLocalState(state: AppState): void {
+export function saveLocalState(state: AppState): boolean {
   try {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    return true;
   } catch {
-    // Ignore storage quota errors cleanly
+    return false;
   }
 }
 
-export async function saveLocalImage(imageId: string, dataUrl: string): Promise<void> {
+export async function saveLocalImage(imageId: string, dataUrl: string): Promise<boolean> {
+  if (!isSafeImageId(imageId) || !isSafeImageDataUrl(dataUrl)) {
+    return false;
+  }
   const db = await openImageDB();
   if (db) {
     const ok = await new Promise<boolean>((resolve) => {
@@ -68,27 +72,25 @@ export async function saveLocalImage(imageId: string, dataUrl: string): Promise<
         resolve(false);
       }
     });
-    if (ok) return;
+    if (ok) return true;
   }
   try {
     localStorage.setItem(IMAGE_FALLBACK_PREFIX + imageId, dataUrl);
+    return true;
   } catch {
-    // ignore
+    return false;
   }
 }
 
 export async function loadLocalImage(imageId: string): Promise<string | null> {
-  if (!imageId) return null;
-  if (imageId.startsWith('data:')) {
-    return imageId;
-  }
+  if (!isSafeImageId(imageId)) return null;
   const db = await openImageDB();
   if (db) {
     const res = await new Promise<string | null>((resolve) => {
       try {
         const tx = db.transaction(STORE_NAME, 'readonly');
         const req = tx.objectStore(STORE_NAME).get(imageId);
-        req.onsuccess = () => resolve((req.result as string) || null);
+        req.onsuccess = () => resolve(isSafeImageDataUrl(req.result) ? req.result : null);
         req.onerror = () => resolve(null);
       } catch {
         resolve(null);
@@ -97,14 +99,15 @@ export async function loadLocalImage(imageId: string): Promise<string | null> {
     if (res) return res;
   }
   try {
-    return localStorage.getItem(IMAGE_FALLBACK_PREFIX + imageId);
+    const fallback = localStorage.getItem(IMAGE_FALLBACK_PREFIX + imageId);
+    return isSafeImageDataUrl(fallback) ? fallback : null;
   } catch {
     return null;
   }
 }
 
 export async function deleteLocalImage(imageId: string): Promise<void> {
-  if (!imageId || imageId.startsWith('data:')) return;
+  if (!isSafeImageId(imageId)) return;
   const db = await openImageDB();
   if (db) {
     await new Promise<void>((resolve) => {
